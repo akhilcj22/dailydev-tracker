@@ -251,7 +251,7 @@ suite('time tracking', () => {
 			const originalError = vscode.window.showErrorMessage;
 			const originalSaveDialog = vscode.window.showSaveDialog;
 			let warningChoice: string | undefined = 'Export CSV';
-			let saveUri = vscode.Uri.file(csvPath);
+			let saveUri: vscode.Uri | undefined = vscode.Uri.file(csvPath);
 			let saveDialogCalls = 0;
 			const errors: string[] = [];
 			const projectName = `Export Test ${Date.now()}`;
@@ -306,6 +306,11 @@ suite('time tracking', () => {
 				assert.strictEqual(saveDialogCalls, callsBeforeCancel, 'cancelling the warning should not open the save dialog');
 
 				warningChoice = 'Export CSV';
+				saveUri = undefined;
+				const callsBeforeSaveCancel = saveDialogCalls;
+				await fakePanel.send({ type: 'exportCsv' });
+				assert.strictEqual(saveDialogCalls, callsBeforeSaveCancel + 1, 'the save dialog should open when export is confirmed');
+
 				saveUri = vscode.Uri.file(tempDir); // writing to a directory must report an error
 				await fakePanel.send({ type: 'exportCsv' });
 				assert.ok(errors.some((message) => message.includes('Could not export DailyDev CSV')), 'write failures should be reported');
