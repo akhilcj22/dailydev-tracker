@@ -6,6 +6,7 @@ import * as session from './session';
 import { pickTaskTarget, promptForTaskDescription } from './taskPicker';
 import { promptForDurationMinutes, promptForDescriptionEdit } from './prompts';
 import { formatDuration } from './time';
+import { calculateProductivityAnalytics } from './analytics';
 import { formatIstDateLong, formatIstTime12h, fromIstComponents, toIstCalendar } from './istTime';
 
 let panel: vscode.WebviewPanel | undefined;
@@ -65,6 +66,7 @@ export interface DashboardState {
 	grandTotalLabel: string;
 	dateLabel: string;
 	isToday: boolean;
+	analytics: ReturnType<typeof calculateProductivityAnalytics>;
 }
 
 function parseDateInput(value: string): Date | undefined {
@@ -142,6 +144,15 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		totalLabel: formatDuration(totalSeconds * 1000)
 	}));
 	const grandTotalSeconds = entries.reduce((sum, entry) => sum + entry.durationSeconds, 0);
+	const dailyTrackedTime = db.listDailyTrackedTimeBetween(startIso, endIso, selectedProject).map((item) => ({
+		date: formatIstDateLong(new Date(`${item.date}T00:00:00+05:30`)),
+		durationSeconds: item.durationSeconds
+	}));
+	const analytics = calculateProductivityAnalytics(entries.map((entry) => ({
+		date: entry.startDateLabel,
+		project: entry.projectName,
+		durationSeconds: entry.durationSeconds
+	})), dailyTrackedTime);
 
 	return {
 		period: viewedPeriod,
@@ -156,7 +167,8 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		totals,
 		grandTotalLabel: formatDuration(grandTotalSeconds * 1000),
 		dateLabel,
-		isToday: isCurrentPeriod
+		isToday: isCurrentPeriod,
+		analytics
 	};
 }
 
@@ -462,6 +474,20 @@ function getHtml(): string {
 		<div class="active-card"><div class="muted">Projects</div><strong id="summaryProjects">0</strong></div>
 	</div>
 
+	<section aria-label="Productivity insights" style="margin-top: 18px;">
+		<h3>Productivity Insights</h3>
+		<div class="summary-grid">
+			<div class="active-card"><div class="muted">Average session</div><strong id="averageSession">00:00:00</strong></div>
+			<div class="active-card"><div class="muted">Longest session</div><strong id="longestSession">00:00:00</strong></div>
+			<div class="active-card"><div class="muted">Top project</div><strong id="topProject">—</strong></div>
+			<div class="active-card"><div class="muted">Most productive day</div><strong id="bestDay">—</strong></div>
+		</div>
+		<div class="totals">
+			<h3>Daily tracked-time trend</h3>
+			<div id="dailyTrend" aria-label="Daily tracked-time trend"></div>
+		</div>
+	</section>
+
 	<div class="totals">
 		<h3>Project Totals</h3>
 		<table id="totalsTable"><tbody id="totalsBody"></tbody></table>
@@ -547,6 +573,34 @@ function getHtml(): string {
 		});
 	}
 
+	function formatSeconds(seconds) {
+		const safe = Math.max(0, Math.floor(seconds));
+		const hours = Math.floor(safe / 3600);
+		const minutes = Math.floor((safe % 3600) / 60);
+		const remaining = safe % 60;
+		return [hours, minutes, remaining].map((part) => String(part).padStart(2, '0')).join(':');
+	}
+
+	function renderAnalytics(analytics) {
+		document.getElementById('averageSession').textContent = formatSeconds(analytics.averageSessionSeconds);
+		document.getElementById('longestSession').textContent = formatSeconds(analytics.longestSessionSeconds);
+		document.getElementById('topProject').textContent = analytics.topProject;
+		document.getElementById('bestDay').textContent = analytics.mostProductiveDay;
+		const trend = document.getElementById('dailyTrend');
+		if (!analytics.dailyTotals.length) {
+			trend.innerHTML = '<p class="muted">No recorded work for this period.</p>';
+			return;
+		}
+		const maxSeconds = Math.max(...analytics.dailyTotals.map((item) => item.durationSeconds), 1);
+		trend.innerHTML = analytics.dailyTotals.map((item) => {
+			const width = Math.max(2, Math.round((item.durationSeconds / maxSeconds) * 100));
+			return '<div style="display:grid;grid-template-columns:minmax(100px, 180px) 1fr auto;gap:10px;align-items:center;margin:8px 0;">' +
+				'<span>' + escapeHtml(item.date) + '</span>' +
+				'<div style="height:10px;background:var(--vscode-editorWidget-border);border-radius:6px;overflow:hidden;"><div style="height:100%;width:' + width + '%;background:var(--vscode-charts-blue);border-radius:6px;"></div></div>' +
+				'<strong>' + formatSeconds(item.durationSeconds) + '</strong></div>';
+		}).join('');
+	}
+
 	function renderTotals(totals, grandTotalLabel) {
 		document.getElementById('totalsBody').innerHTML = totals.map((t) =>
 			'<tr><td>' + escapeHtml(t.projectName) + '</td><td>' + t.totalLabel + '</td></tr>'
@@ -564,6 +618,7 @@ function getHtml(): string {
 			document.getElementById('summaryTime').textContent = state.grandTotalLabel;
 			document.getElementById('summaryEntries').textContent = String(state.entryCount);
 			document.getElementById('summaryProjects').textContent = String(state.projectCount);
+			renderAnalytics(state.analytics);
 			document.getElementById('todayBtn').disabled = state.isToday;
 			document.getElementById('nextPeriodBtn').disabled = state.isToday || state.period === 'custom';
 			document.getElementById('prevDayBtn').disabled = state.period === 'custom';

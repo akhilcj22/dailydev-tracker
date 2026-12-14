@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import initSqlJs = require('sql.js');
 import { ActiveSession, NewWorkLog, Project, WorkCategory, WorkLog, WorkLogWithProjectName } from './models';
+import { addIntervalToIstDailyTotals } from './analytics';
 
 let sql: import('sql.js').SqlJsStatic;
 let db: import('sql.js').Database;
@@ -667,6 +668,59 @@ export function listFinishedWorkLogsBetween(startIso: string, endIso: string): W
 		});
 	}
 	return entries;
+}
+
+
+/**
+ * Aggregate actual tracked intervals by IST calendar day for dashboard analytics.
+ * Paused time is excluded; legacy rows without segment history remain on their start date.
+ */
+export function listDailyTrackedTimeBetween(startIso: string, endIso: string, projectName = ''): Array<{ date: string; durationSeconds: number }> {
+	const startMs = new Date(startIso).getTime();
+	const endMs = new Date(endIso).getTime();
+	const logs = db.exec(
+		`SELECT w.id, w.start_time, w.duration_seconds, w.legacy_duration_seconds,
+				COALESCE(p.name, 'Client Support') AS project_name
+		 FROM work_logs w
+		 LEFT JOIN projects p ON p.id = w.project_id
+		 WHERE w.end_time IS NOT NULL AND w.start_time < ? AND w.end_time > ?
+			AND (? = '' OR COALESCE(p.name, 'Client Support') = ?)
+		 ORDER BY w.start_time ASC`,
+		[endIso, startIso, projectName, projectName]
+	);
+	const totalsMs = new Map<string, number>();
+	for (const row of logs[0]?.values ?? []) {
+		const id = Number(row[0]);
+		const startTime = new Date(String(row[1])).getTime();
+		const durationSeconds = Number(row[2] ?? 0);
+		const legacyDurationSeconds = Number(row[3] ?? 0);
+		const segments = db.exec(
+			'SELECT started_at, ended_at FROM work_log_segments WHERE work_log_id = ? AND ended_at IS NOT NULL',
+			[id]
+		);
+		if (!segments.length || segments[0].values.length === 0) {
+			if (startTime >= startMs && startTime < endMs) {
+				const istDate = new Date(startTime + (5 * 60 + 30) * 60 * 1000).toISOString().slice(0, 10);
+				totalsMs.set(istDate, (totalsMs.get(istDate) ?? 0) + durationSeconds * 1000);
+			}
+			continue;
+		}
+		for (const segment of segments[0].values) {
+			const segmentStart = Math.max(new Date(String(segment[0])).getTime(), startMs);
+			const segmentEnd = Math.min(new Date(String(segment[1])).getTime(), endMs);
+			if (segmentEnd > segmentStart) {
+				addIntervalToIstDailyTotals(totalsMs, segmentStart, segmentEnd);
+			}
+		}
+		if (legacyDurationSeconds > 0 && startTime >= startMs && startTime < endMs) {
+			const istDate = new Date(startTime + (5 * 60 + 30) * 60 * 1000).toISOString().slice(0, 10);
+			totalsMs.set(istDate, (totalsMs.get(istDate) ?? 0) + legacyDurationSeconds * 1000);
+		}
+	}
+	return [...totalsMs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, milliseconds]) => ({
+		date,
+		durationSeconds: Math.round(milliseconds / 1000)
+	}));
 }
 
 export function listRecentDescriptions(projectId: number | null, limit: number): string[] {

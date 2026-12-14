@@ -296,7 +296,14 @@ suite('time tracking', () => {
 					totals: [{ projectName, totalLabel: '00:30:00' }],
 					grandTotalLabel: '00:30:00',
 					dateLabel: 'Today — Monday, 1 Jan 2026',
-					isToday: true
+					isToday: true,
+					analytics: {
+						averageSessionSeconds: 1800,
+						longestSessionSeconds: 1800,
+						mostProductiveDay: 'Monday, 1 Jan 2026',
+						topProject: projectName,
+						dailyTotals: [{ date: 'Monday, 1 Jan 2026', durationSeconds: 1800 }]
+					}
 				});
 				assert.ok(summary.includes('DailyDev Tracker'), 'summary should include the daily heading');
 				assert.ok(summary.includes('Fix, "quoted" task'), 'summary should include the task description');
