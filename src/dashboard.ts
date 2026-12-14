@@ -70,6 +70,7 @@ function getPeriodBounds(offset: number, period: ReportPeriod): { startIso: stri
 		day -= offset * 7;
 	} else {
 		month -= offset;
+		day = 1;
 	}
 	const start = fromIstComponents(year, month, day, 0, 0, 0);
 	const end = period === 'day'
