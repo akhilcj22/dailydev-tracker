@@ -71,4 +71,27 @@ suite('db', () => {
 		assert.strictEqual(recent.length, 3);
 		assert.deepStrictEqual(recent, ['Task 4', 'Task 3', 'Task 2']);
 	});
+
+	test('listDailyTrackedTimeBetween splits a cross-midnight session by IST day', async () => {
+		await freshDb();
+		const project = db.addProject(`Midnight Test ${Date.now()}`);
+		db.addFinishedWorkLog({
+			projectId: project.id,
+			category: 'project',
+			description: 'Cross-midnight task',
+			startTime: '2026-01-01T18:00:00.000Z', // 11:30 PM IST
+			endTime: '2026-01-01T19:00:00.000Z', // 12:30 AM IST
+			durationSeconds: 3600
+		});
+
+		const totals = db.listDailyTrackedTimeBetween(
+			'2025-12-31T18:30:00.000Z',
+			'2026-01-02T18:30:00.000Z',
+			project.name
+		);
+		assert.deepStrictEqual(totals, [
+			{ date: '2026-01-01', durationSeconds: 1800 },
+			{ date: '2026-01-02', durationSeconds: 1800 }
+		]);
+	});
 });
