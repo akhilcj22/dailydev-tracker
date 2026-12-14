@@ -112,7 +112,7 @@ suite('crash recovery (Phase 7)', () => {
 	test('db.init quarantines an unreadable data file and starts fresh instead of crashing', async () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dailydev-tracker-corrupt-test-'));
 		const dbFilePath = path.join(dir, 'dailydev-tracker.sqlite');
-		fs.writeFileSync(dbFilePath, Buffer.concat([Buffer.from('SQLite format 3\\0', 'utf8'), Buffer.from('not a real database')]));
+		fs.writeFileSync(dbFilePath, Buffer.concat([Buffer.from('SQLite format 3\0', 'utf8'), Buffer.from('not a real database')]));
 
 		const originalShowErrorMessage = vscode.window.showErrorMessage;
 		const errorMessages: string[] = [];
