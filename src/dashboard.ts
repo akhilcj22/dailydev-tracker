@@ -500,7 +500,7 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 		}
 	});
 
-	panel.webview.onDidReceiveMessage(async (message: { type: string; id?: number }) => {
+	panel.webview.onDidReceiveMessage(async (message: { type: string; id?: number; period?: string }) => {
 		switch (message.type) {
 			case 'refresh':
 				postState(context);
