@@ -1,0 +1,31 @@
+name: Close Stale Issues and PRs
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v11
+        with:
+          days-before-stale: 45
+          days-before-close: 14
+          stale-issue-label: "stale"
+          stale-pr-label: "stale"
+          exempt-issue-labels: "pinned,no-stale"
+          exempt-pr-labels: "pinned,no-stale"
+          stale-issue-message: >
+            This issue has been automatically marked as stale because it has
+            had no recent activity. It will be closed in 14 days if no further
+            activity occurs. Comment or add the no-stale label to keep it open.
+          stale-pr-message: >
+            This pull request has been automatically marked as stale because it
+            has had no recent activity. It will be closed in 14 days if no
+            further activity occurs. Comment or add the no-stale label to keep it open.
