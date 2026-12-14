@@ -17,6 +17,7 @@ type ReportPeriod = 'day' | 'week' | 'month' | 'custom';
 let viewedPeriod: ReportPeriod = 'day';
 let customStartDate = '';
 let customEndDate = '';
+let selectedProject = '';
 
 export function activateStatusBarButton(context: vscode.ExtensionContext): void {
 	statusBarButton = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99);
@@ -53,6 +54,10 @@ export interface DashboardState {
 	period: ReportPeriod;
 	customStartDate: string;
 	customEndDate: string;
+	selectedProject: string;
+	projectOptions: string[];
+	entryCount: number;
+	projectCount: number;
 	active: ActiveInfo | null;
 	entries: DashboardEntry[];
 	totals: ProjectTotal[];
@@ -113,16 +118,19 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 
 	const { startIso, endIso, dateLabel } = getPeriodBounds(viewedDayOffset, viewedPeriod, customStartDate, customEndDate);
 	const logs = db.listFinishedWorkLogsBetween(startIso, endIso);
+	const projectOptions = [...new Set(logs.map((log) => log.projectName))].sort((a, b) => a.localeCompare(b));
 
-	const entries: DashboardEntry[] = logs.map((log) => ({
+	const allEntries: DashboardEntry[] = logs.map((log) => ({
 		id: log.id,
 		projectName: log.projectName,
 		description: log.description,
+		startDateLabel: formatIstDateLong(new Date(log.startTime)),
 		startLabel: formatIstTime12h(new Date(log.startTime)),
 		endLabel: log.endTime ? formatIstTime12h(new Date(log.endTime)) : '—',
 		durationLabel: formatDuration((log.durationSeconds ?? 0) * 1000),
 		durationSeconds: log.durationSeconds ?? 0
 	}));
+	const entries = selectedProject ? allEntries.filter((entry) => entry.projectName === selectedProject) : allEntries;
 
 	const totalsByProject = new Map<string, number>();
 	for (const entry of entries) {
@@ -138,6 +146,10 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		period: viewedPeriod,
 		customStartDate,
 		customEndDate,
+		selectedProject,
+		projectOptions,
+		entryCount: entries.length,
+		projectCount: totals.length,
 		active,
 		entries,
 		totals,
@@ -398,6 +410,9 @@ function getHtml(): string {
 	th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--vscode-widget-border, #333); }
 	tr:hover { background: var(--vscode-list-hoverBackground); }
 	.totals { margin-top: 20px; }
+	.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 16px 0; }
+	.summary-grid .active-card { margin: 0; }
+	.summary-grid strong { display: block; font-size: 1.25em; margin-top: 6px; font-variant-numeric: tabular-nums; }
 	.muted { color: var(--vscode-descriptionForeground); font-size: 0.9em; }
 	.edit-link, .resume-link { cursor: pointer; color: var(--vscode-textLink-foreground); margin-right: 10px; }
 	.resume-link.disabled { cursor: default; opacity: 0.5; color: var(--vscode-descriptionForeground); }
@@ -418,6 +433,7 @@ function getHtml(): string {
 			<button id="copySummaryBtn" class="secondary">Copy Summary</button>
 			<button id="exportCsvBtn" class="secondary">Export CSV</button>
 			<button id="exportExcelBtn" class="secondary">Export Excel</button>
+			<select id="projectFilter" aria-label="Filter by project" class="secondary"><option value="">All projects</option></select>
 		</div>
 	</div>
 
@@ -430,6 +446,12 @@ function getHtml(): string {
 		<thead><tr><th>Project</th><th>Task</th><th>Start</th><th>End</th><th>Duration</th><th></th></tr></thead>
 		<tbody id="entriesBody"><tr><td colspan="6" class="muted">No entries yet today.</td></tr></tbody>
 	</table>
+
+	<div class="summary-grid" aria-label="Report summary">
+		<div class="active-card"><div class="muted">Tracked time</div><strong id="summaryTime">00:00:00</strong></div>
+		<div class="active-card"><div class="muted">Work entries</div><strong id="summaryEntries">0</strong></div>
+		<div class="active-card"><div class="muted">Projects</div><strong id="summaryProjects">0</strong></div>
+	</div>
 
 	<div class="totals">
 		<h3>Project Totals</h3>
@@ -455,6 +477,7 @@ function getHtml(): string {
 	document.getElementById('copySummaryBtn').addEventListener('click', () => send('copySummary'));
 	document.getElementById('exportCsvBtn').addEventListener('click', () => send('exportCsv'));
 	document.getElementById('exportExcelBtn').addEventListener('click', () => send('exportExcel'));
+	document.getElementById('projectFilter').addEventListener('change', (event) => send('filterProject', { project: event.target.value }));
 
 	function renderActive(active, isToday) {
 		const card = document.getElementById('activeCard');
@@ -526,6 +549,11 @@ function getHtml(): string {
 		if (message.type === 'state') {
 			const state = message.state;
 			document.getElementById('dateLabel').textContent = state.dateLabel;
+			document.getElementById('projectFilter').innerHTML = '<option value="">All projects</option>' + state.projectOptions.map((name) => '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>').join('');
+			document.getElementById('projectFilter').value = state.selectedProject;
+			document.getElementById('summaryTime').textContent = state.grandTotalLabel;
+			document.getElementById('summaryEntries').textContent = String(state.entryCount);
+			document.getElementById('summaryProjects').textContent = String(state.projectCount);
 			document.getElementById('todayBtn').disabled = state.isToday;
 			document.getElementById('nextPeriodBtn').disabled = state.isToday || state.period === 'custom';
 			document.getElementById('prevDayBtn').disabled = state.period === 'custom';
@@ -555,6 +583,7 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 
 	viewedDayOffset = 0;
 	viewedPeriod = 'day';
+	selectedProject = '';
 	panel = vscode.window.createWebviewPanel('dailydevDashboard', 'DailyDev Tracker', vscode.ViewColumn.One, {
 		enableScripts: true,
 		retainContextWhenHidden: true,
@@ -576,8 +605,11 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 		}
 	});
 
-	panel.webview.onDidReceiveMessage(async (message: { type: string; id?: number; period?: string; startDate?: string; endDate?: string }) => {
+	panel.webview.onDidReceiveMessage(async (message: { type: string; id?: number; period?: string; startDate?: string; endDate?: string; project?: string }) => {
 		switch (message.type) {
+			case 'filterProject':
+				selectedProject = typeof message.project === 'string' ? message.project : '';
+				break;
 			case 'refresh':
 				postState(context);
 				return;

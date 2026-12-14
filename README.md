@@ -6,7 +6,7 @@ Track daily tasks and project-wise working time directly from VS Code — start/
 
 - **Start/Pause/Resume/Stop/Switch** a task against a project or "Client Support" (for debugging/troubleshooting work that isn't tied to a specific project).
 - **Status bar timer** — click it for a quick Pause/Stop/Switch menu while a task is running.
-- **Dashboard** (`DailyDev: Show Dashboard`) — the active task with a live timer, daily/weekly/monthly reporting periods, custom date-range reports, project-wise totals, inline editing, backdated/forgotten-entry entry, and calendar navigation.
+- **Dashboard** (`DailyDev: Show Dashboard`) — the active task with a live timer, daily/weekly/monthly reporting periods, custom date-range reports, project-wise totals, project filtering, report summary cards, inline editing, backdated/forgotten-entry entry, and calendar navigation.
 - **Copy Summary / Export CSV / Export Excel** from the dashboard — a project-grouped, timesheet-ready summary, CSV, or Excel-compatible XML workbook for the selected daily, weekly, monthly, or custom-range report.
 - **Daily reminder** at a configurable time and set of working days, with catch-up if VS Code was closed when it was due.
 - **Crash recovery** — an unfinished session survives a VS Code restart and is restored on next launch.
@@ -42,7 +42,7 @@ This extension is built to hold real client/project names and task descriptions 
   - If no OS keychain is available (e.g. a Linux/WSL setup without a secret-service daemon), the key falls back to a local file restricted to your user account, so the extension still works without hanging on startup. Either way, the data file itself is always encrypted.
 - **Restricted file permissions.** The data file (and the fallback key file, if used) is set to be readable only by your OS user account.
 - **A corrupted or unreadable data file never bricks the extension** — it's quarantined (renamed, not deleted) and a fresh database is started.
-- **CSV exports are plain text by nature** — the dashboard warns you before exporting, since an exported file is no longer protected by the above.
+- **CSV and Excel-compatible exports are unencrypted files by nature** — the dashboard warns you before exporting, since an exported file is no longer protected by the above.
 - **Scope of protection:** this defends against someone copying the data file later (a backup, a stolen laptop, another user account on the same machine). It is not a defense against malware already running as your own user — no desktop app sandboxing can prevent that.
 
 ## Contributing

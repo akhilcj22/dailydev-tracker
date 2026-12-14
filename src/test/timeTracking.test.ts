@@ -278,6 +278,10 @@ suite('time tracking', () => {
 					period: 'day',
 					customStartDate: '',
 					customEndDate: '',
+					selectedProject: '',
+					projectOptions: [projectName],
+					entryCount: 1,
+					projectCount: 1,
 					active: null,
 					entries: [{
 						id: 1,
