@@ -162,7 +162,7 @@ export interface FakeWebviewPanelHandle {
 export function stubGenericWebviewPanel(): FakeWebviewPanelHandle {
 	const original = vscode.window.createWebviewPanel;
 	const posted: Record<string, unknown>[] = [];
-	let messageHandler: ((message: Record<string, unknown>) => void) | undefined;
+	let messageHandler: ((message: Record<string, unknown>) => void | Promise<void>) | undefined;
 	let disposeHandler: (() => void) | undefined;
 
 	(vscode.window as unknown as { createWebviewPanel: unknown }).createWebviewPanel = () => {
@@ -172,7 +172,7 @@ export function stubGenericWebviewPanel(): FakeWebviewPanelHandle {
 					posted.push(message);
 					return true;
 				},
-				onDidReceiveMessage: (callback: (message: Record<string, unknown>) => void) => {
+				onDidReceiveMessage: (callback: (message: Record<string, unknown>) => void | Promise<void>) => {
 					messageHandler = callback;
 					return { dispose() {} };
 				},
