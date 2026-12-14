@@ -276,6 +276,8 @@ suite('time tracking', () => {
 				await vscode.commands.executeCommand('dailydev-tracker.showDashboard');
 				const summary = dashboard.buildSummary({
 					period: 'day',
+					customStartDate: '',
+					customEndDate: '',
 					active: null,
 					entries: [{
 						id: 1,
