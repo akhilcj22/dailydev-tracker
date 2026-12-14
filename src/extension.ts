@@ -6,7 +6,7 @@ import * as reminder from './reminder';
 import { promptForProjectName } from './taskPicker';
 import { promptForDurationMinutes } from './prompts';
 import { showStartTaskModal } from './startTaskModal';
-import { WorkLogWithProjectName } from './models';
+import { Project, WorkLogWithProjectName } from './models';
 import { formatDuration } from './time';
 import { formatIstDateTime, fromIstComponents, toIstCalendar } from './istTime';
 
@@ -75,7 +75,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	const manageProjectsCommand = vscode.commands.registerCommand('dailydev-tracker.manageProjects', async () => {
 		const categories = ['Development', 'Bug Fixing', 'Client Support', 'Research', 'Learning', 'Other'];
-		const chooseDetails = async (project?: db.Project) => {
+		const chooseDetails = async (project?: Project) => {
 			const selectedCategory = await vscode.window.showQuickPick(
 				[...categories.map((label) => ({ label })), { label: '$(edit) Custom category...' }],
 				{ placeHolder: 'Choose a project category', title: project ? project.name : 'New project category' }
