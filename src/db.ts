@@ -717,7 +717,7 @@ export function listDailyTrackedTimeBetween(startIso: string, endIso: string, pr
 			totalsMs.set(istDate, (totalsMs.get(istDate) ?? 0) + legacyDurationSeconds * 1000);
 		}
 	}
-	return [...totalsMs.entries()].map(([date, milliseconds]) => ({
+	return [...totalsMs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, milliseconds]) => ({
 		date,
 		durationSeconds: Math.round(milliseconds / 1000)
 	}));
