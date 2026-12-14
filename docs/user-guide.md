@@ -1,0 +1,151 @@
+# User Guide
+
+DailyDev Tracker runs inside VS Code. It records the project (or Client Support work), task description, and elapsed working time. Data remains on the local machine.
+
+## 1. Install the extension
+
+The project currently distributes a VSIX package rather than relying on a Marketplace listing.
+
+1. Obtain the `.vsix` release/build artifact.
+2. Open VS Code and open the Extensions view (`Ctrl+Shift+X` on Windows/Linux or `Cmd+Shift+X` on macOS).
+3. Open the Extensions view's **…** menu and choose **Install from VSIX…**.
+4. Select the package and reload VS Code if prompted.
+
+Alternatively, install from a terminal:
+
+```sh
+code --install-extension path/to/dailydev-tracker-0.3.0.vsix
+```
+
+The filename may differ if you are installing a development build. To confirm installation, open the Command Palette and search for `DailyDev`.
+
+## 2. Start tracking work
+
+1. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
+2. Run **DailyDev: Start Task**.
+3. Choose an existing project or **Client Support**.
+4. Enter a short, useful task description and confirm the start flow.
+5. The status bar displays the active task and elapsed time.
+
+Use descriptions that will make sense in a timesheet later, for example: `Fix invoice tax calculation` or `Review API integration logs`.
+
+### Timer controls
+
+- **Pause Task**: pauses the current work interval. Paused time is excluded from the tracked duration.
+- **Resume Task**: starts a new active interval for the same task.
+- **Stop Task**: closes the active work entry and records its duration.
+- **Switch Task**: finishes the current task and starts another one in a single workflow.
+- **Task Menu**: opens the status-bar quick menu for pause, resume, stop, or switch.
+
+The status bar can be clicked to open the active-task menu while a task is running or paused. When no task is active, it offers a way to start one.
+
+### Recovering after a restart
+
+An active session is persisted in the encrypted database. If VS Code closes unexpectedly, the extension checks the saved session and work-log interval journal at the next activation and attempts to restore the unfinished task. Review the restored task and stop it if the work had actually ended.
+
+## 3. Manage projects
+
+Run **DailyDev: Manage Projects**.
+
+The management flow supports:
+
+- Adding a project.
+- Choosing a built-in category: Development, Bug Fixing, Client Support, Research, Learning, or Other.
+- Entering a custom category.
+- Adding comma-separated tags. Repeated tags are de-duplicated.
+- Adding a short description.
+- Linking an optional local Git repository folder.
+- Editing project details.
+- Archiving a project or restoring an archived project.
+- Opening a linked repository folder in VS Code.
+
+Project names are unique without regard to letter case. Archiving hides a project from the active project picker; it does not delete the project or its historical work logs. Archived projects remain available in project management and historical reporting.
+
+### Link a local Git repository
+
+During project creation or editing, choose a folder in the repository picker. The extension checks that the selected folder contains a `.git` entry (directory or worktree file). The selected local path is stored with the project.
+
+Choose **Open linked repository** from that project's management actions to open the folder in VS Code. This is a local folder association only: the extension does not inspect commits, branches, remotes, or GitHub activity.
+
+## 4. Use the dashboard
+
+Run **DailyDev: Show Dashboard** from the Command Palette.
+
+The dashboard includes:
+
+- Active task and elapsed-time display.
+- Daily, weekly, monthly, and custom date-range views.
+- Previous/next period navigation and a Current button.
+- Project and category filters.
+- Work-entry rows and project totals.
+- Summary cards for tracked time, work entries, and projects.
+- Productivity insights.
+- Entry editing and resume actions where available.
+- An option to add a forgotten/backdated entry for the current day.
+
+### Date ranges and time zone
+
+Dashboard calendar boundaries and reminder scheduling use Indian Standard Time (IST, UTC+05:30), not the machine's configured local time zone. A custom range requires valid start and end dates, with the start date on or before the end date.
+
+Daily trend totals are derived from recorded work intervals. Intervals crossing IST midnight are split across the two calendar days. Paused intervals are not counted.
+
+### Productivity insights
+
+The dashboard derives descriptive statistics from the filtered entries:
+
+- **Average session**: average duration per work entry.
+- **Longest session**: longest recorded entry.
+- **Top project**: project with the greatest total tracked time in the selected view.
+- **Most productive day**: day with the greatest tracked time in the selected view.
+- **Daily trend**: daily tracked-time totals.
+
+These are descriptive time-tracking metrics, not a score of personal performance or work quality. An empty period displays empty-state values rather than fabricated results.
+
+## 5. Copy and export reports
+
+Use the dashboard actions:
+
+- **Copy Summary** copies a readable text summary to the clipboard.
+- **Export CSV** writes a CSV report.
+- **Export Excel** writes an Excel-compatible XML workbook.
+
+The exports include work-entry information such as date, project, category, task description, start/end time, and duration. Project/category filters and the selected report period determine the displayed report data.
+
+**Important:** exported files are not encrypted by DailyDev Tracker. The dashboard displays a warning before writing CSV or Excel files. Store exports only in locations approved for the work information they contain.
+
+## 6. Configure reminders
+
+Open VS Code Settings and search for **DailyDev Tracker**.
+
+| Setting | Default | Description |
+|---|---|---|
+| `dailydevTracker.reminderEnabled` | `true` | Enable or disable the daily review reminder |
+| `dailydevTracker.reminderTime` | `18:00` | Reminder time in 24-hour `HH:mm` format |
+| `dailydevTracker.workingDays` | Monday–Friday | Days on which the reminder should appear |
+
+Reminder scheduling uses IST. If VS Code was closed when a reminder was due, the extension can show a catch-up reminder on activation, provided it has not already been shown that day. The reminder offers an **Open Dashboard** action.
+
+## 7. Available commands
+
+| Command | Purpose |
+|---|---|
+| `DailyDev: Start Task` | Start tracking a project task or Client Support work |
+| `DailyDev: Add Project` | Add a project |
+| `DailyDev: Manage Projects` | Add/edit projects, categories, tags, descriptions, repository links, archive/restore |
+| `DailyDev: Switch Task` | Finish the current task and start another |
+| `DailyDev: Pause Task` | Pause the active task |
+| `DailyDev: Resume Task` | Resume a paused task |
+| `DailyDev: Stop Task` | Finish the active task |
+| `DailyDev: Task Menu` | Open active-task controls |
+| `DailyDev: Correct Entry Duration` | Correct a past entry's duration |
+| `DailyDev: Show Dashboard` | Open reports and insights |
+
+## Troubleshooting
+
+- **No project appears:** check whether it has been archived. Restore it from **Manage Projects**.
+- **A repository folder is rejected:** select the repository root, not a parent folder or a subfolder that does not contain `.git`.
+- **The timer appears after restart:** this may be crash recovery. Check the task description and stop the session if it should no longer be active.
+- **The database cannot be unlocked:** do not delete the database or key files. See [Data & Security](data-and-security.md#database-key-and-recovery).
+- **The dashboard is empty:** check the selected period and clear project/category filters.
+
+For a bug report, include the extension version, VS Code version, operating system, steps to reproduce, and relevant error output. Do not attach the database, encryption key, or real client/task data.

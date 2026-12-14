@@ -13,6 +13,15 @@ Track daily tasks and project-wise working time directly from VS Code — start/
 - **Crash recovery** — an unfinished session survives a VS Code restart and is restored on next launch.
 - All data is stored locally, encrypted at rest, under VS Code's per-extension storage; nothing is sent over the network. See [Privacy & Security](#privacy--security).
 
+## Documentation
+
+Detailed guides are available in the [`docs/`](docs/README.md) folder:
+
+- [User Guide](docs/user-guide.md)
+- [Architecture](docs/architecture.md)
+- [Data & Security](docs/data-and-security.md)
+- [Development & Testing](docs/development.md)
+
 ## Commands
 
 | Command | Description |
