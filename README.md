@@ -42,7 +42,7 @@ This extension is built to hold real client/project names and task descriptions 
   - If no OS keychain is available (e.g. a Linux/WSL setup without a secret-service daemon), the key falls back to a local file restricted to your user account, so the extension still works without hanging on startup. Either way, the data file itself is always encrypted.
 - **Restricted file permissions.** The data file (and the fallback key file, if used) is set to be readable only by your OS user account.
 - **A corrupted or unreadable data file never bricks the extension** — it's quarantined (renamed, not deleted) and a fresh database is started.
-- **CSV exports are plain text by nature** — the dashboard warns you before exporting, since an exported file is no longer protected by the above.
+- **CSV and Excel-compatible exports are unencrypted files by nature** — the dashboard warns you before exporting, since an exported file is no longer protected by the above.
 - **Scope of protection:** this defends against someone copying the data file later (a backup, a stolen laptop, another user account on the same machine). It is not a defense against malware already running as your own user — no desktop app sandboxing can prevent that.
 
 ## Contributing

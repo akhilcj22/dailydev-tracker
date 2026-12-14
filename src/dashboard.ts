@@ -31,6 +31,7 @@ export interface DashboardEntry {
 	id: number;
 	projectName: string;
 	description: string;
+	startDateLabel: string;
 	startLabel: string;
 	endLabel: string;
 	durationLabel: string;
@@ -118,6 +119,7 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		id: log.id,
 		projectName: log.projectName,
 		description: log.description,
+		startDateLabel: formatIstDateLong(new Date(log.startTime)),
 		startLabel: formatIstTime12h(new Date(log.startTime)),
 		endLabel: log.endTime ? formatIstTime12h(new Date(log.endTime)) : '—',
 		durationLabel: formatDuration((log.durationSeconds ?? 0) * 1000),
@@ -156,7 +158,7 @@ export function buildSummary(state: DashboardState): string {
 		? state.totals.map((total) => `- ${total.projectName}: ${total.totalLabel}`).join('\n')
 		: '- No recorded work';
 	const entryLines = state.entries.map((entry) =>
-		`- ${entry.projectName} | ${entry.description} | ${entry.startLabel}–${entry.endLabel} | ${entry.durationLabel}`
+		`- ${entry.startDateLabel} | ${entry.projectName} | ${entry.description} | ${entry.startLabel}–${entry.endLabel} | ${entry.durationLabel}`
 	).join('\n');
 
 	return [
@@ -203,8 +205,9 @@ async function exportCsv(context: vscode.ExtensionContext): Promise<void> {
 	}
 
 	const rows = [
-		['Project', 'Task', 'Start', 'End', 'Duration', 'Duration Seconds'],
+		['Started', 'Project', 'Task', 'Start', 'End', 'Duration', 'Duration Seconds'],
 		...state.entries.map((entry) => [
+			entry.startDateLabel,
 			entry.projectName,
 			entry.description,
 			entry.startLabel,
@@ -242,8 +245,9 @@ async function exportExcel(context: vscode.ExtensionContext): Promise<void> {
 	}
 
 	const rows: Array<Array<string | number>> = [
-		['Project', 'Task', 'Start', 'End', 'Duration', 'Duration Seconds'],
+		['Started', 'Project', 'Task', 'Start', 'End', 'Duration', 'Duration Seconds'],
 		...state.entries.map((entry) => [
+			entry.startDateLabel,
 			entry.projectName,
 			entry.description,
 			entry.startLabel,
@@ -253,10 +257,16 @@ async function exportExcel(context: vscode.ExtensionContext): Promise<void> {
 		])
 	];
 	const worksheet = rows.map((row) => `<Row>${row.map(xmlCell).join('')}</Row>`).join('');
+	const totalRows = [
+		['Project', 'Total Duration'],
+		...state.totals.map((total) => [total.projectName, total.totalLabel])
+	];
+	const totalsWorksheet = totalRows.map((row) => `<Row>${row.map(xmlCell).join('')}</Row>`).join('');
 	const workbook = `<?xml version="1.0" encoding="UTF-8"?>
 <?mso-application progid="Excel.Sheet"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
-	<Worksheet ss:Name="DailyDev Report"><Table>${worksheet}</Table></Worksheet>
+	<Worksheet ss:Name="Work Entries"><Table>${worksheet}</Table></Worksheet>
+	<Worksheet ss:Name="Project Totals"><Table>${totalsWorksheet}</Table></Worksheet>
 </Workbook>`;
 
 	const datePart = state.dateLabel.replace(/^Today — /, '').replace(/[^A-Za-z0-9-]+/g, '-');
@@ -427,8 +437,8 @@ function getHtml(): string {
 	</div>
 
 	<table id="entriesTable">
-		<thead><tr><th>Project</th><th>Task</th><th>Start</th><th>End</th><th>Duration</th><th></th></tr></thead>
-		<tbody id="entriesBody"><tr><td colspan="6" class="muted">No entries yet today.</td></tr></tbody>
+		<thead><tr><th>Started</th><th>Project</th><th>Task</th><th>Start</th><th>End</th><th>Duration</th><th></th></tr></thead>
+		<tbody id="entriesBody"><tr><td colspan="7" class="muted">No entries yet.</td></tr></tbody>
 	</table>
 
 	<div class="totals">
@@ -487,11 +497,12 @@ function getHtml(): string {
 	function renderEntries(entries, isToday, hasActive) {
 		const body = document.getElementById('entriesBody');
 		if (!entries.length) {
-			body.innerHTML = '<tr><td colspan="6" class="muted">No entries for this day.</td></tr>';
+			body.innerHTML = '<tr><td colspan="7" class="muted">No entries for this period.</td></tr>';
 			return;
 		}
 		body.innerHTML = entries.map((e) =>
 			'<tr>' +
+				'<td>' + escapeHtml(e.startDateLabel) + '</td>' +
 				'<td>' + escapeHtml(e.projectName) + '</td>' +
 				'<td>' + escapeHtml(e.description) + '</td>' +
 				'<td>' + e.startLabel + '</td>' +
