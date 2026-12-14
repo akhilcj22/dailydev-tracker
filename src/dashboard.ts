@@ -563,6 +563,7 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 	}
 
 	viewedDayOffset = 0;
+	selectedProject = '';
 	panel = vscode.window.createWebviewPanel('dailydevDashboard', 'DailyDev Tracker', vscode.ViewColumn.One, {
 		enableScripts: true,
 		retainContextWhenHidden: true,
