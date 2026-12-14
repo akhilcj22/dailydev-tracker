@@ -101,11 +101,19 @@ async function getOrCreateKey(context: vscode.ExtensionContext, storageDir: stri
 				writeFallbackKeyFile(storageDir, key);
 				return key;
 			}
-			const key = crypto.randomBytes(32);
+			// If SecretStorage was reset but our mirrored key file survived, reuse that key.
+			// Generating a replacement here would overwrite the only copy that can decrypt
+			// the existing database.
+			const fallbackKey = readFallbackKeyFile(storageDir);
+			const key = fallbackKey ?? crypto.randomBytes(32);
 			const stored = await withTimeout(context.secrets.store(DB_KEY_SECRET_ID, key.toString('base64')), SECRET_STORAGE_TIMEOUT_MS);
 			if (stored !== TIMED_OUT) {
 				writeFallbackKeyFile(storageDir, key);
 				return key;
+			}
+			if (fallbackKey) {
+				await context.globalState.update(USE_FALLBACK_KEY_STORAGE_FLAG, true);
+				return fallbackKey;
 			}
 		}
 		await context.globalState.update(USE_FALLBACK_KEY_STORAGE_FLAG, true);
@@ -241,6 +249,23 @@ export async function init(context: vscode.ExtensionContext): Promise<void> {
 			`DailyDev Tracker's database could not be read by SQLite. A copy was preserved at ${quarantinePath}; a fresh database will be created.`
 		);
 		db = new sql.Database();
+	}
+
+	if (existing) {
+		try {
+			const integrity = db.exec('PRAGMA quick_check');
+			const status = integrity[0]?.values[0]?.[0];
+			if (status !== 'ok') {
+				throw new Error(`SQLite integrity check failed: ${String(status ?? 'no result')}`);
+			}
+		} catch (error) {
+			const quarantinePath = `${dbFilePath}.corrupt-${Date.now()}`;
+			fs.copyFileSync(dbFilePath, quarantinePath);
+			vscode.window.showErrorMessage(
+				`DailyDev Tracker detected SQLite corruption. A copy of the original database was preserved at ${quarantinePath}; a fresh database will be created.`
+			);
+			db = new sql.Database();
+		}
 	}
 
 	try {
