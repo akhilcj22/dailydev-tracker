@@ -94,11 +94,13 @@ async function getOrCreateKey(context: vscode.ExtensionContext, storageDir: stri
 		if (existing !== TIMED_OUT) {
 			if (existing) {
 				const key = Buffer.from(existing, 'base64');
-				// Mirror it locally too: SecretStorage can report a successful store() without durably
-				// persisting it (e.g. no libsecret/keyring daemon, as on a bare WSL2 install), so a later
-				// activation could "lose" this key and otherwise have no way to recover it (see init()'s
-				// decrypt-with-recovery step).
-				writeFallbackKeyFile(storageDir, key);
+				// Do not replace a different mirrored key before decrypt() has had a chance to
+				// validate the keychain value and try the backup. The backup may be the only
+				// surviving key for the current database.
+				const backupKey = readFallbackKeyFile(storageDir);
+				if (!backupKey || backupKey.equals(key)) {
+					writeFallbackKeyFile(storageDir, key);
+				}
 				return key;
 			}
 			// If SecretStorage was reset but our mirrored key file survived, reuse that key.
