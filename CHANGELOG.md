@@ -6,6 +6,8 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [0.3.0]
+
 - The "Stopped" notification (from Stop Task or Switch Task) now also shows today's running total tracked time.
 
 ## [0.2.0]
