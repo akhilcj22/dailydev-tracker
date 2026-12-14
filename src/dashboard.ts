@@ -211,6 +211,59 @@ async function exportCsv(context: vscode.ExtensionContext): Promise<void> {
 	}
 }
 
+function xmlCell(value: string | number): string {
+	const type = typeof value === 'number' ? 'Number' : 'String';
+	const escaped = String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+	return `<Cell><Data ss:Type="${type}">${escaped}</Data></Cell>`;
+}
+
+async function exportExcel(context: vscode.ExtensionContext): Promise<void> {
+	const state = buildState(context);
+	const choice = await vscode.window.showWarningMessage(
+		'Excel exports are unencrypted files and may contain client or project information. Continue only if you are comfortable storing this data in the selected location.',
+		{ modal: true },
+		'Export Excel'
+	);
+	if (choice !== 'Export Excel') {
+		return;
+	}
+
+	const rows: Array<Array<string | number>> = [
+		['Project', 'Task', 'Start', 'End', 'Duration', 'Duration Seconds'],
+		...state.entries.map((entry) => [
+			entry.projectName,
+			entry.description,
+			entry.startLabel,
+			entry.endLabel,
+			entry.durationLabel,
+			entry.durationSeconds
+		])
+	];
+	const worksheet = rows.map((row) => `<Row>${row.map(xmlCell).join('')}</Row>`).join('');
+	const workbook = `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+	<Worksheet ss:Name="DailyDev Report"><Table>${worksheet}</Table></Worksheet>
+</Workbook>`;
+
+	const datePart = state.dateLabel.replace(/^Today — /, '').replace(/[^A-Za-z0-9-]+/g, '-');
+	const uri = await vscode.window.showSaveDialog({
+		saveLabel: 'Export DailyDev Excel',
+		filters: { 'Excel XML Workbook': ['xml'] },
+		title: `Export DailyDev-${datePart}.xml`
+	});
+	if (!uri) {
+		return;
+	}
+	try {
+		await fs.promises.writeFile(uri.fsPath, workbook, { encoding: 'utf8' });
+		vscode.window.showInformationMessage('DailyDev Excel-compatible workbook exported successfully.');
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		vscode.window.showErrorMessage(`Could not export DailyDev Excel workbook: ${detail}`);
+	}
+}
+
 function startTicking(context: vscode.ExtensionContext): void {
 	stopTicking();
 	tickInterval = setInterval(() => postState(context), 1000);
@@ -350,6 +403,7 @@ function getHtml(): string {
 			<button id="addEntryBtn">+ Add forgotten entry</button>
 			<button id="copySummaryBtn" class="secondary">Copy Summary</button>
 			<button id="exportCsvBtn" class="secondary">Export CSV</button>
+			<button id="exportExcelBtn" class="secondary">Export Excel</button>
 		</div>
 	</div>
 
@@ -385,6 +439,7 @@ function getHtml(): string {
 	document.getElementById('periodSelect').addEventListener('change', (event) => send('changePeriod', { period: event.target.value }));
 	document.getElementById('copySummaryBtn').addEventListener('click', () => send('copySummary'));
 	document.getElementById('exportCsvBtn').addEventListener('click', () => send('exportCsv'));
+	document.getElementById('exportExcelBtn').addEventListener('click', () => send('exportExcel'));
 
 	function renderActive(active, isToday) {
 		const card = document.getElementById('activeCard');
@@ -539,6 +594,9 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 				break;
 			case 'exportCsv':
 				await exportCsv(context);
+				break;
+			case 'exportExcel':
+				await exportExcel(context);
 				break;
 			case 'previousPeriod':
 			case 'prevDay': // Backward compatibility for existing dashboard tests and webview messages.
