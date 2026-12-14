@@ -52,6 +52,23 @@ suite('dashboard', () => {
 			const monthlyState = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
 			assert.strictEqual(monthlyState.period, 'month', 'the dashboard should switch to monthly reports');
 			assert.ok(monthlyState.dateLabel.startsWith('Month:'), 'monthly reports should show their date range');
+
+			fakePanel.send({ type: 'changePeriod', period: 'custom' });
+			const customDefaults = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
+			assert.strictEqual(customDefaults.period, 'custom', 'the dashboard should offer a custom date range');
+			assert.ok(customDefaults.customStartDate, 'custom range should initialize its start date');
+			assert.strictEqual(customDefaults.customStartDate, customDefaults.customEndDate, 'custom range should default to the current day');
+
+			fakePanel.send({ type: 'applyCustomRange', startDate: '2026-12-01', endDate: '2026-12-07' });
+			const customState = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
+			assert.strictEqual(customState.period, 'custom');
+			assert.ok(customState.dateLabel.startsWith('Custom:'), 'custom reports should identify their selected range');
+			assert.strictEqual(customState.customStartDate, '2026-12-01');
+			assert.strictEqual(customState.customEndDate, '2026-12-07');
+
+			fakePanel.send({ type: 'applyCustomRange', startDate: '2026-12-08', endDate: '2026-12-07' });
+			const invalidCustomState = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
+			assert.strictEqual(invalidCustomState.customStartDate, '2026-12-01', 'invalid ranges must not replace the last valid range');
 		} finally {
 			fakePanel.closePanel();
 			fakePanel.restore();
