@@ -119,13 +119,15 @@ export async function resumeWorkLog(
 		throw new Error('A task is already active.');
 	}
 	db.reopenWorkLog(log.id);
+	const resumedAt = new Date().toISOString();
+	db.resumeWorkLogSegment(log.id, resumedAt);
 	const session: ActiveSession = {
 		workLogId: log.id,
 		projectId: log.projectId,
 		category: log.category,
 		label,
 		description,
-		startTime: new Date().toISOString(),
+		startTime: resumedAt,
 		accumulatedPauseMs: 0,
 		pausedAt: null,
 		priorDurationMs: (log.durationSeconds ?? 0) * 1000
@@ -143,6 +145,7 @@ export async function pauseSession(context: vscode.ExtensionContext): Promise<Pa
 		return 'already-paused';
 	}
 	session.pausedAt = new Date().toISOString();
+	db.pauseWorkLogSegment(session.workLogId, session.pausedAt);
 	await setSession(context, session);
 	stopTicking();
 	updateStatusBar(context);
@@ -157,7 +160,9 @@ export async function resumeSession(context: vscode.ExtensionContext): Promise<R
 	if (!session.pausedAt) {
 		return 'not-paused';
 	}
-	session.accumulatedPauseMs += Date.now() - new Date(session.pausedAt).getTime();
+	const resumedAt = new Date().toISOString();
+	session.accumulatedPauseMs += new Date(resumedAt).getTime() - new Date(session.pausedAt).getTime();
+	db.resumeWorkLogSegment(session.workLogId, resumedAt);
 	session.pausedAt = null;
 	await setSession(context, session);
 	startTicking(context);
