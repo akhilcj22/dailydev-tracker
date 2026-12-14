@@ -281,6 +281,7 @@ suite('time tracking', () => {
 						id: 1,
 						projectName,
 						description: 'Fix, "quoted" task',
+						startDateLabel: 'Monday, 1 Jan 2026',
 						startLabel: '9:00 AM',
 						endLabel: '9:30 AM',
 						durationLabel: '00:30:00',
@@ -293,6 +294,7 @@ suite('time tracking', () => {
 				});
 				assert.ok(summary.includes('DailyDev Tracker'), 'summary should include the daily heading');
 				assert.ok(summary.includes('Fix, "quoted" task'), 'summary should include the task description');
+				assert.ok(summary.includes('Monday, 1 Jan 2026'), 'summary should include the entry date');
 
 				await fakePanel.send({ type: 'exportCsv' });
 				const csv = await fs.promises.readFile(csvPath);
@@ -300,6 +302,7 @@ suite('time tracking', () => {
 				assert.strictEqual(csvText.charCodeAt(0), 0xFEFF, 'CSV should include a UTF-8 BOM');
 				assert.ok(csvText.includes('"Fix, ""quoted"" task"'), 'CSV should escape commas and embedded quotes');
 				assert.ok(csvText.includes('\r\n'), 'CSV should use CRLF line endings');
+				assert.ok(csvText.includes('Started,Project,Task'), 'CSV should include the entry date column');
 
 				warningChoice = undefined;
 				const callsBeforeCancel = saveDialogCalls;
@@ -315,6 +318,15 @@ suite('time tracking', () => {
 				saveUri = vscode.Uri.file(tempDir); // writing to a directory must report an error
 				await fakePanel.send({ type: 'exportCsv' });
 				assert.ok(errors.some((message) => message.includes('Could not export DailyDev CSV')), 'write failures should be reported');
+
+				const excelPath = path.join(tempDir, 'daily-summary.xml');
+				warningChoice = 'Export Excel';
+				saveUri = vscode.Uri.file(excelPath);
+				await fakePanel.send({ type: 'exportExcel' });
+				const excelText = await fs.promises.readFile(excelPath, 'utf8');
+				assert.ok(excelText.includes('ss:Name="Work Entries"'), 'Excel export should include the work entries worksheet');
+				assert.ok(excelText.includes('ss:Name="Project Totals"'), 'Excel export should include project totals worksheet');
+				assert.ok(excelText.includes('Monday, 1 Jan 2026'), 'Excel export should include entry dates');
 			} finally {
 				fakePanel.closePanel();
 				fakePanel.restore();
