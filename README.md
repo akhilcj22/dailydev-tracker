@@ -6,7 +6,7 @@ Track daily tasks and project-wise working time directly from VS Code — start/
 
 - **Start/Pause/Resume/Stop/Switch** a task against a project or "Client Support" (for debugging/troubleshooting work that isn't tied to a specific project).
 - **Status bar timer** — click it for a quick Pause/Stop/Switch menu while a task is running.
-- **Dashboard** (`DailyDev: Show Dashboard`) — the active task with a live timer, daily/weekly/monthly reporting periods, project-wise totals, inline editing, backdated/forgotten-entry entry, and navigation between reporting periods.
+- **Dashboard** (`DailyDev: Show Dashboard`) — the active task with a live timer, daily/weekly/monthly reporting periods, project-wise totals, project filtering, report summary cards, inline editing, backdated/forgotten-entry entry, and navigation between reporting periods.
 - **Copy Summary / Export CSV / Export Excel** from the dashboard — a project-grouped, timesheet-ready summary, CSV, or Excel-compatible XML workbook for the selected daily, weekly, or monthly report.
 - **Daily reminder** at a configurable time and set of working days, with catch-up if VS Code was closed when it was due.
 - **Crash recovery** — an unfinished session survives a VS Code restart and is restored on next launch.
