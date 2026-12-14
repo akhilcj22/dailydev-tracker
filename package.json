@@ -118,7 +118,7 @@
     "@types/node": "26.x",
     "@types/sql.js": "^1.16.1",
     "@types/vscode": "^1.150.0",
-    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-cli": "^0.0.16",
     "@vscode/test-electron": "^3.0.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.1",
