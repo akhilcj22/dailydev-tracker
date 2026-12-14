@@ -521,7 +521,7 @@ export function completeWorkLog(id: number): void {
 }
 
 /** Clears end_time/duration/completed on an already-finished row so a resumed stint can be merged back into it on stop. */
-export function reopenWorkLog(id: number): void {
+export function reopenWorkLog(id: number, resumedAt?: string): void {
 	const result = db.exec(
 		'SELECT duration_seconds, legacy_duration_seconds, (SELECT COUNT(*) FROM work_log_segments WHERE work_log_id = work_logs.id) FROM work_logs WHERE id = ?',
 		[id]
@@ -532,11 +532,21 @@ export function reopenWorkLog(id: number): void {
 	const row = result[0].values[0];
 	const hasSegments = Number(row[2]) > 0;
 	const legacyDuration = hasSegments ? Number(row[1] ?? 0) : Number(row[0] ?? 0);
-	db.run(
-		'UPDATE work_logs SET end_time = NULL, duration_seconds = NULL, legacy_duration_seconds = ?, completed = 0 WHERE id = ?',
-		[legacyDuration, id]
-	);
-	persist();
+	db.run('BEGIN');
+	try {
+		db.run(
+			'UPDATE work_logs SET end_time = NULL, duration_seconds = NULL, legacy_duration_seconds = ?, completed = 0 WHERE id = ?',
+			[legacyDuration, id]
+		);
+		if (resumedAt) {
+			db.run('INSERT INTO work_log_segments (work_log_id, started_at, ended_at) VALUES (?, ?, NULL)', [id, resumedAt]);
+		}
+		db.run('COMMIT');
+		persist();
+	} catch (error) {
+		try { db.run('ROLLBACK'); } catch { /* Ignore rollback errors. */ }
+		throw error;
+	}
 }
 
 /**
