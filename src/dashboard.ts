@@ -11,8 +11,10 @@ import { formatIstDateLong, formatIstTime12h, fromIstComponents, toIstCalendar }
 let panel: vscode.WebviewPanel | undefined;
 let tickInterval: ReturnType<typeof setInterval> | undefined;
 let statusBarButton: vscode.StatusBarItem | undefined;
-/** Days back from today the dashboard is currently showing; 0 = today. Resets when the panel is reopened. */
+/** Period offset from the current period; 0 = current period. Resets when the panel is reopened. */
 let viewedDayOffset = 0;
+type ReportPeriod = 'day' | 'week' | 'month';
+let viewedPeriod: ReportPeriod = 'day';
 
 export function activateStatusBarButton(context: vscode.ExtensionContext): void {
 	statusBarButton = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99);
@@ -46,6 +48,7 @@ interface ActiveInfo {
 }
 
 export interface DashboardState {
+	period: ReportPeriod;
 	active: ActiveInfo | null;
 	entries: DashboardEntry[];
 	totals: ProjectTotal[];
@@ -54,17 +57,40 @@ export interface DashboardState {
 	isToday: boolean;
 }
 
-function getDayBounds(offsetDays: number): { startIso: string; endIso: string; dayStart: Date } {
+function getPeriodBounds(offset: number, period: ReportPeriod): { startIso: string; endIso: string; periodStart: Date; dateLabel: string } {
 	const cal = toIstCalendar(new Date());
-	const start = fromIstComponents(cal.getUTCFullYear(), cal.getUTCMonth(), cal.getUTCDate() - offsetDays, 0, 0, 0);
-	const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-	return { startIso: start.toISOString(), endIso: end.toISOString(), dayStart: start };
+	let year = cal.getUTCFullYear();
+	let month = cal.getUTCMonth();
+	let day = cal.getUTCDate();
+	if (period === 'day') {
+		day -= offset;
+	} else if (period === 'week') {
+		const weekday = new Date(Date.UTC(year, month, day)).getUTCDay();
+		day -= (weekday + 6) % 7;
+		day -= offset * 7;
+	} else {
+		month -= offset;
+		day = 1;
+	}
+	const start = fromIstComponents(year, month, day, 0, 0, 0);
+	const end = period === 'day'
+		? fromIstComponents(year, month, day + 1, 0, 0, 0)
+		: period === 'week'
+			? fromIstComponents(year, month, day + 7, 0, 0, 0)
+			: fromIstComponents(year, month + 1, 1, 0, 0, 0);
+	const startLabel = formatIstDateLong(start);
+	const endLabel = formatIstDateLong(new Date(end.getTime() - 1));
+	const dateLabel = period === 'day'
+		? (offset === 0 ? `Today — ${startLabel}` : startLabel)
+		: `${period === 'week' ? 'Week' : 'Month'}: ${startLabel} – ${endLabel}`;
+	return { startIso: start.toISOString(), endIso: end.toISOString(), periodStart: start, dateLabel };
 }
 
 function buildState(context: vscode.ExtensionContext): DashboardState {
 	const isToday = viewedDayOffset === 0;
+	const isCurrentPeriod = isToday;
 
-	const activeSession = isToday ? session.getSession(context) : undefined;
+	const activeSession = isCurrentPeriod ? session.getSession(context) : undefined;
 	const active: ActiveInfo | null = activeSession
 		? {
 				label: activeSession.label,
@@ -74,7 +100,7 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 			}
 		: null;
 
-	const { startIso, endIso, dayStart } = getDayBounds(viewedDayOffset);
+	const { startIso, endIso, dateLabel } = getPeriodBounds(viewedDayOffset, viewedPeriod);
 	const logs = db.listFinishedWorkLogsBetween(startIso, endIso);
 
 	const entries: DashboardEntry[] = logs.map((log) => ({
@@ -98,12 +124,13 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 	const grandTotalSeconds = entries.reduce((sum, entry) => sum + entry.durationSeconds, 0);
 
 	return {
+		period: viewedPeriod,
 		active,
 		entries,
 		totals,
 		grandTotalLabel: formatDuration(grandTotalSeconds * 1000),
-		dateLabel: isToday ? `Today — ${formatIstDateLong(dayStart)}` : formatIstDateLong(dayStart),
-		isToday
+		dateLabel,
+		isToday: isCurrentPeriod
 	};
 }
 
@@ -181,6 +208,59 @@ async function exportCsv(context: vscode.ExtensionContext): Promise<void> {
 	} catch (error) {
 		const detail = error instanceof Error ? error.message : String(error);
 		vscode.window.showErrorMessage(`Could not export DailyDev CSV: ${detail}`);
+	}
+}
+
+function xmlCell(value: string | number): string {
+	const type = typeof value === 'number' ? 'Number' : 'String';
+	const escaped = String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+	return `<Cell><Data ss:Type="${type}">${escaped}</Data></Cell>`;
+}
+
+async function exportExcel(context: vscode.ExtensionContext): Promise<void> {
+	const state = buildState(context);
+	const choice = await vscode.window.showWarningMessage(
+		'Excel exports are unencrypted files and may contain client or project information. Continue only if you are comfortable storing this data in the selected location.',
+		{ modal: true },
+		'Export Excel'
+	);
+	if (choice !== 'Export Excel') {
+		return;
+	}
+
+	const rows: Array<Array<string | number>> = [
+		['Project', 'Task', 'Start', 'End', 'Duration', 'Duration Seconds'],
+		...state.entries.map((entry) => [
+			entry.projectName,
+			entry.description,
+			entry.startLabel,
+			entry.endLabel,
+			entry.durationLabel,
+			entry.durationSeconds
+		])
+	];
+	const worksheet = rows.map((row) => `<Row>${row.map(xmlCell).join('')}</Row>`).join('');
+	const workbook = `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+	<Worksheet ss:Name="DailyDev Report"><Table>${worksheet}</Table></Worksheet>
+</Workbook>`;
+
+	const datePart = state.dateLabel.replace(/^Today — /, '').replace(/[^A-Za-z0-9-]+/g, '-');
+	const uri = await vscode.window.showSaveDialog({
+		saveLabel: 'Export DailyDev Excel',
+		filters: { 'Excel XML Workbook': ['xml'] },
+		title: `Export DailyDev-${datePart}.xml`
+	});
+	if (!uri) {
+		return;
+	}
+	try {
+		await fs.promises.writeFile(uri.fsPath, workbook, { encoding: 'utf8' });
+		vscode.window.showInformationMessage('DailyDev Excel-compatible workbook exported successfully.');
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		vscode.window.showErrorMessage(`Could not export DailyDev Excel workbook: ${detail}`);
 	}
 }
 
@@ -316,11 +396,14 @@ function getHtml(): string {
 	<div class="section-header">
 		<h2 id="dateLabel"></h2>
 		<div class="toolbar">
-			<button id="prevDayBtn" class="secondary">◀ Prev day</button>
-			<button id="todayBtn" class="secondary">Today</button>
+			<select id="periodSelect" aria-label="Report period" class="secondary"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select>
+			<button id="prevDayBtn" class="secondary">◀ Previous</button>
+			<button id="todayBtn" class="secondary">Current</button>
+			<button id="nextPeriodBtn" class="secondary">Next ▶</button>
 			<button id="addEntryBtn">+ Add forgotten entry</button>
 			<button id="copySummaryBtn" class="secondary">Copy Summary</button>
 			<button id="exportCsvBtn" class="secondary">Export CSV</button>
+			<button id="exportExcelBtn" class="secondary">Export Excel</button>
 		</div>
 	</div>
 
@@ -350,10 +433,13 @@ function getHtml(): string {
 	}
 
 	document.getElementById('addEntryBtn').addEventListener('click', () => send('addEntry'));
-	document.getElementById('prevDayBtn').addEventListener('click', () => send('prevDay'));
-	document.getElementById('todayBtn').addEventListener('click', () => send('today'));
+	document.getElementById('prevDayBtn').addEventListener('click', () => send('previousPeriod'));
+	document.getElementById('todayBtn').addEventListener('click', () => send('currentPeriod'));
+	document.getElementById('nextPeriodBtn').addEventListener('click', () => send('nextPeriod'));
+	document.getElementById('periodSelect').addEventListener('change', (event) => send('changePeriod', { period: event.target.value }));
 	document.getElementById('copySummaryBtn').addEventListener('click', () => send('copySummary'));
 	document.getElementById('exportCsvBtn').addEventListener('click', () => send('exportCsv'));
+	document.getElementById('exportExcelBtn').addEventListener('click', () => send('exportExcel'));
 
 	function renderActive(active, isToday) {
 		const card = document.getElementById('activeCard');
@@ -426,6 +512,8 @@ function getHtml(): string {
 			const state = message.state;
 			document.getElementById('dateLabel').textContent = state.dateLabel;
 			document.getElementById('todayBtn').disabled = state.isToday;
+			document.getElementById('nextPeriodBtn').disabled = state.isToday;
+			document.getElementById('periodSelect').value = state.period;
 			document.getElementById('addEntryBtn').disabled = !state.isToday;
 			renderActive(state.active, state.isToday);
 			renderEntries(state.entries, state.isToday, !!state.active);
@@ -468,7 +556,7 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 		}
 	});
 
-	panel.webview.onDidReceiveMessage(async (message: { type: string; id?: number }) => {
+	panel.webview.onDidReceiveMessage(async (message: { type: string; id?: number; period?: string }) => {
 		switch (message.type) {
 			case 'refresh':
 				postState(context);
@@ -507,11 +595,25 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 			case 'exportCsv':
 				await exportCsv(context);
 				break;
-			case 'prevDay':
+			case 'exportExcel':
+				await exportExcel(context);
+				break;
+			case 'previousPeriod':
+			case 'prevDay': // Backward compatibility for existing dashboard tests and webview messages.
 				viewedDayOffset += 1;
 				break;
-			case 'today':
+			case 'nextPeriod':
+				viewedDayOffset = Math.max(0, viewedDayOffset - 1);
+				break;
+			case 'currentPeriod':
+			case 'today': // Backward compatibility for existing dashboard tests and webview messages.
 				viewedDayOffset = 0;
+				break;
+			case 'changePeriod':
+				if (message.period === 'day' || message.period === 'week' || message.period === 'month') {
+					viewedPeriod = message.period;
+					viewedDayOffset = 0;
+				}
 				break;
 		}
 		postState(context);

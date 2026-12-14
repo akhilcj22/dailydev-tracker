@@ -42,6 +42,16 @@ suite('dashboard', () => {
 			fakePanel.send({ type: 'today' });
 			const afterToday = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
 			assert.strictEqual(afterToday.isToday, true, 'the Today button returns to today');
+
+			fakePanel.send({ type: 'changePeriod', period: 'week' });
+			const weeklyState = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
+			assert.strictEqual(weeklyState.period, 'week', 'the dashboard should switch to weekly reports');
+			assert.ok(weeklyState.dateLabel.startsWith('Week:'), 'weekly reports should show their date range');
+
+			fakePanel.send({ type: 'changePeriod', period: 'month' });
+			const monthlyState = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
+			assert.strictEqual(monthlyState.period, 'month', 'the dashboard should switch to monthly reports');
+			assert.ok(monthlyState.dateLabel.startsWith('Month:'), 'monthly reports should show their date range');
 		} finally {
 			fakePanel.closePanel();
 			fakePanel.restore();
