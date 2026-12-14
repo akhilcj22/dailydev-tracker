@@ -282,10 +282,11 @@ async function exportExcel(context: vscode.ExtensionContext): Promise<void> {
 	}
 
 	const rows: Array<Array<string | number>> = [
-		['Started', 'Project', 'Task', 'Start', 'End', 'Duration', 'Duration Seconds'],
+		['Started', 'Project', 'Category', 'Task', 'Start', 'End', 'Duration', 'Duration Seconds'],
 		...state.entries.map((entry) => [
 			entry.startDateLabel,
 			entry.projectName,
+			entry.projectCategory,
 			entry.description,
 			entry.startLabel,
 			entry.endLabel,
@@ -479,8 +480,8 @@ function getHtml(): string {
 	</div>
 
 	<table id="entriesTable">
-		<thead><tr><th>Started</th><th>Project</th><th>Task</th><th>Start</th><th>End</th><th>Duration</th><th></th></tr></thead>
-		<tbody id="entriesBody"><tr><td colspan="7" class="muted">No entries yet.</td></tr></tbody>
+		<thead><tr><th>Started</th><th>Project</th><th>Category</th><th>Task</th><th>Start</th><th>End</th><th>Duration</th><th></th></tr></thead>
+		<tbody id="entriesBody"><tr><td colspan="8" class="muted">No entries yet.</td></tr></tbody>
 	</table>
 
 	<div class="summary-grid" aria-label="Report summary">
@@ -561,13 +562,14 @@ function getHtml(): string {
 	function renderEntries(entries, isToday, hasActive) {
 		const body = document.getElementById('entriesBody');
 		if (!entries.length) {
-			body.innerHTML = '<tr><td colspan="7" class="muted">No entries for this period.</td></tr>';
+			body.innerHTML = '<tr><td colspan="8" class="muted">No entries for this period.</td></tr>';
 			return;
 		}
 		body.innerHTML = entries.map((e) =>
 			'<tr>' +
 				'<td>' + escapeHtml(e.startDateLabel) + '</td>' +
 				'<td>' + escapeHtml(e.projectName) + '</td>' +
+				'<td>' + escapeHtml(e.projectCategory) + '</td>' +
 				'<td>' + escapeHtml(e.description) + '</td>' +
 				'<td>' + e.startLabel + '</td>' +
 				'<td>' + e.endLabel + '</td>' +
