@@ -115,7 +115,7 @@
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
-    "@types/node": "24.x",
+    "@types/node": "26.x",
     "@types/sql.js": "^1.16.1",
     "@types/vscode": "^1.150.0",
     "@vscode/test-cli": "^0.0.15",
