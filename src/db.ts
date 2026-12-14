@@ -231,14 +231,30 @@ function migrateSchema(): void {
 
 function persist(): void {
 	const data = encrypt(Buffer.from(db.export()));
-	fs.writeFileSync(dbFilePath, data);
+	const tempPath = `${dbFilePath}.tmp-${process.pid}-${crypto.randomBytes(8).toString('hex')}`;
+	let fd: number | undefined;
+
 	try {
-		// Best-effort: restrict the data file to the current OS user. Some filesystems (exFAT,
-		// some Windows configurations) don't support POSIX permission bits — encryption at rest is
-		// the primary protection, this is defense in depth where the OS allows it.
-		fs.chmodSync(dbFilePath, 0o600);
-	} catch {
-		// Ignored — see comment above.
+		// Flush a complete encrypted snapshot before replacing the last known-good database.
+		// A crash during the write cannot leave the primary database file truncated.
+		fd = fs.openSync(tempPath, 'wx', 0o600);
+		fs.writeFileSync(fd, data);
+		fs.fsyncSync(fd);
+		fs.closeSync(fd);
+		fd = undefined;
+		fs.renameSync(tempPath, dbFilePath);
+
+		try {
+			fs.chmodSync(dbFilePath, 0o600);
+		} catch {
+			// Encryption at rest remains the primary protection on unsupported filesystems.
+		}
+	} catch (error) {
+		if (fd !== undefined) {
+			try { fs.closeSync(fd); } catch { /* Ignore cleanup errors. */ }
+		}
+		try { fs.unlinkSync(tempPath); } catch { /* The temp file may not have been created. */ }
+		throw error;
 	}
 }
 
