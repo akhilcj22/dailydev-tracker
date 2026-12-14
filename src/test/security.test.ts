@@ -61,6 +61,7 @@ suite('security & data protection (Phase 8)', () => {
 	test('atomic persistence leaves a complete encrypted database and no temporary files', async () => {
 		const dir = freshStorageDir();
 		const context = fakeContext(dir);
+		await db.init(context);
 
 		for (let i = 0; i < 5; i++) {
 			db.addProject(`Atomic Persistence ${i} ${Date.now()}`);
