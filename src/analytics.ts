@@ -45,9 +45,8 @@ export function calculateProductivityAnalytics(records: ProductivityRecord[]): P
 		projects.set(record.project, (projects.get(record.project) ?? 0) + duration);
 	}
 
-	const dailyTotals = [...daily.entries()]
-		.map(([date, durationSeconds]) => ({ date, durationSeconds }))
-		; // Input entries are already ordered by start time; preserve chronological first-seen order.
+	// Input entries are already ordered by start time; preserve chronological first-seen order.
+	const dailyTotals = [...daily.entries()].map(([date, durationSeconds]) => ({ date, durationSeconds }));
 	const mostProductiveDay = [...dailyTotals].sort((a, b) => b.durationSeconds - a.durationSeconds)[0]?.date ?? '—';
 	const topProject = [...projects.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—';
 
