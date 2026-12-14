@@ -425,6 +425,31 @@ export function getLastWorkLogSegmentEnd(id: number): string | undefined {
 	return result.length ? String(result[0].values[0][0]) : undefined;
 }
 
+export function getOpenWorkLogSegmentStart(id: number): string | undefined {
+	const result = db.exec('SELECT started_at FROM work_log_segments WHERE work_log_id = ? AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1', [id]);
+	return result.length ? String(result[0].values[0][0]) : undefined;
+}
+
+/** Total known gaps between active segments; no pause timestamps are fabricated for legacy rows. */
+export function getWorkLogPauseDuration(id: number): number {
+	const result = db.exec('SELECT started_at, ended_at FROM work_log_segments WHERE work_log_id = ? ORDER BY started_at ASC', [id]);
+	const rows = result[0]?.values ?? [];
+	let pausedMs = 0;
+	let previousEnd: number | undefined;
+	for (const row of rows) {
+		const start = new Date(String(row[0])).getTime();
+		if (previousEnd !== undefined && start > previousEnd) {
+			pausedMs += start - previousEnd;
+		}
+		if (row[1] !== null) {
+			previousEnd = new Date(String(row[1])).getTime();
+		} else {
+			previousEnd = undefined;
+		}
+	}
+	return pausedMs;
+}
+
 export function listOpenWorkLogs(): WorkLogWithProjectName[] {
 	const result = db.exec(
 		`SELECT w.id, w.project_id, w.category, w.description, w.start_time, w.end_time, w.duration_seconds, w.completed,
