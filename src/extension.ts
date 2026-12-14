@@ -6,7 +6,7 @@ import * as reminder from './reminder';
 import { promptForProjectName } from './taskPicker';
 import { promptForDurationMinutes } from './prompts';
 import { showStartTaskModal } from './startTaskModal';
-import { WorkLogWithProjectName } from './models';
+import { Project, WorkLogWithProjectName } from './models';
 import { formatDuration } from './time';
 import { formatIstDateTime, fromIstComponents, toIstCalendar } from './istTime';
 
@@ -70,6 +70,101 @@ export async function activate(context: vscode.ExtensionContext) {
 		}
 		db.addProject(name);
 		vscode.window.showInformationMessage(`Project "${name}" added.`);
+	});
+
+
+	const manageProjectsCommand = vscode.commands.registerCommand('dailydev-tracker.manageProjects', async () => {
+		const categories = ['Development', 'Bug Fixing', 'Client Support', 'Research', 'Learning', 'Other'];
+		const chooseDetails = async (project?: Project) => {
+			const selectedCategory = await vscode.window.showQuickPick(
+				[...categories.map((label) => ({ label })), { label: '$(edit) Custom category...' }],
+				{ placeHolder: 'Choose a project category', title: project ? project.name : 'New project category' }
+			);
+			if (!selectedCategory) {
+				return undefined;
+			}
+			let category = selectedCategory.label;
+			if (category.includes('Custom category')) {
+				const custom = await vscode.window.showInputBox({
+					prompt: 'Enter a category name',
+					value: project?.category ?? '',
+					validateInput: (value) => value.trim() ? undefined : 'Category cannot be empty'
+				});
+				if (!custom) {
+					return undefined;
+				}
+				category = custom.trim();
+			}
+			const tagsInput = await vscode.window.showInputBox({
+				prompt: 'Enter tags separated by commas (optional)',
+				placeHolder: 'Python, Frappe, ERP',
+				value: project?.tags.join(', ') ?? ''
+			});
+			if (tagsInput === undefined) {
+				return undefined;
+			}
+			const tags = [...new Set(tagsInput.split(',').map((tag) => tag.trim()).filter(Boolean))];
+			return { category, tags };
+		};
+
+		const action = await vscode.window.showQuickPick(
+			[{ label: '$(add) Add project' }, { label: '$(list-unordered) Edit / archive projects' }],
+			{ placeHolder: 'Manage your projects' }
+		);
+		if (!action) {
+			return;
+		}
+
+		if (action.label.includes('Add project')) {
+			const name = await promptForProjectName();
+			if (!name) {
+				return;
+			}
+			const details = await chooseDetails();
+			if (!details) {
+				return;
+			}
+			db.addProject(name, details.category, details.tags);
+			vscode.window.showInformationMessage(`Project "${name}" added.`);
+			return;
+		}
+
+		const projects = db.listProjects(true);
+		if (!projects.length) {
+			vscode.window.showInformationMessage('No projects found. Add a project first.');
+			return;
+		}
+		const picked = await vscode.window.showQuickPick(
+			projects.map((project) => ({
+				label: project.name,
+				description: `${project.category} · ${project.tags.join(', ') || 'No tags'}${project.archived ? ' · Archived' : ''}`,
+				project
+			})),
+			{ placeHolder: 'Select a project to manage', matchOnDescription: true }
+		);
+		if (!picked) {
+			return;
+		}
+		const project = picked.project;
+		const choices = project.archived
+			? [{ label: '$(edit) Edit category and tags' }, { label: '$(refresh) Restore project' }]
+			: [{ label: '$(edit) Edit category and tags' }, { label: '$(archive) Archive project' }];
+		const selected = await vscode.window.showQuickPick(choices, { placeHolder: project.name });
+		if (!selected) {
+			return;
+		}
+		if (selected.label.includes('Edit')) {
+			const details = await chooseDetails(project);
+			if (!details) {
+				return;
+			}
+			db.updateProjectDetails(project.id, details.category, details.tags);
+			vscode.window.showInformationMessage(`Updated "${project.name}".`);
+		} else {
+			const archived = !project.archived;
+			db.setProjectArchived(project.id, archived);
+			vscode.window.showInformationMessage(archived ? `Archived "${project.name}". Existing time entries were kept.` : `Restored "${project.name}".`);
+		}
 	});
 
 	const startTaskCommand = vscode.commands.registerCommand('dailydev-tracker.startTask', async () => {
@@ -182,6 +277,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	context.subscriptions.push(
 		addProjectCommand,
+		manageProjectsCommand,
 		startTaskCommand,
 		switchTaskCommand,
 		pauseTaskCommand,

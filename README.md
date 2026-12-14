@@ -5,6 +5,7 @@ Track daily tasks and project-wise working time directly from VS Code — start/
 ## Features
 
 - **Start/Pause/Resume/Stop/Switch** a task against a project or "Client Support" (for debugging/troubleshooting work that isn't tied to a specific project).
+- **Project management** — assign built-in or custom categories, add comma-separated tags, edit project metadata, and archive/restore projects without deleting historical work logs.
 - **Status bar timer** — click it for a quick Pause/Stop/Switch menu while a task is running.
 - **Dashboard** (`DailyDev: Show Dashboard`) — the active task with a live timer, daily/weekly/monthly reporting periods, custom date-range reports, project-wise totals, project filtering, report summary cards, inline editing, backdated/forgotten-entry entry, and calendar navigation.
 - **Copy Summary / Export CSV / Export Excel** from the dashboard — a project-grouped, timesheet-ready summary, CSV, or Excel-compatible XML workbook for the selected daily, weekly, monthly, or custom-range report.
@@ -18,6 +19,7 @@ Track daily tasks and project-wise working time directly from VS Code — start/
 |---|---|
 | `DailyDev: Start Task` | Pick a project (or Client Support) and describe the task to begin tracking. |
 | `DailyDev: Add Project` | Add a new project without starting a task. |
+| `DailyDev: Manage Projects` | Add projects with categories and tags, edit metadata, or archive/restore projects. |
 | `DailyDev: Switch Task` | Stop the current task and start a new one in one step. |
 | `DailyDev: Pause Task` / `DailyDev: Resume Task` | Pause or resume the active task's timer. |
 | `DailyDev: Stop Task` | Stop and record the active task. |

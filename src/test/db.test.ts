@@ -72,6 +72,26 @@ suite('db', () => {
 		assert.deepStrictEqual(recent, ['Task 4', 'Task 3', 'Task 2']);
 	});
 
+	test('project categories and tags are persisted and projects can be archived and restored', async () => {
+		await freshDb();
+		const project = db.addProject('Categorized project', 'Development', ['Python', 'Frappe', 'Python']);
+		assert.strictEqual(project.category, 'Development');
+		assert.deepStrictEqual(project.tags, ['Python', 'Frappe']);
+
+		db.updateProjectDetails(project.id, 'Research', ['AI', 'TypeScript', 'AI']);
+		const updated = db.listProjects().find((item) => item.id === project.id);
+		assert.ok(updated);
+		assert.strictEqual(updated!.category, 'Research');
+		assert.deepStrictEqual(updated!.tags, ['AI', 'TypeScript']);
+
+		db.setProjectArchived(project.id, true);
+		assert.strictEqual(db.listProjects().some((item) => item.id === project.id), false);
+		assert.strictEqual(db.listProjects(true).find((item) => item.id === project.id)?.archived, true);
+
+		db.setProjectArchived(project.id, false);
+		assert.strictEqual(db.listProjects().find((item) => item.id === project.id)?.archived, false);
+	});
+
 	test('listDailyTrackedTimeBetween splits a cross-midnight session by IST day', async () => {
 		await freshDb();
 		const project = db.addProject(`Midnight Test ${Date.now()}`);

@@ -1,6 +1,8 @@
 export interface Project {
 	id: number;
 	name: string;
+	category: string;
+	tags: string[];
 	createdAt: string;
 	archived: boolean;
 }
