@@ -6,16 +6,16 @@ suite('productivity analytics', () => {
 		const result = calculateProductivityAnalytics([
 			{ date: '01 Jan 2026', project: 'ERPNext', durationSeconds: 3600 },
 			{ date: '01 Jan 2026', project: 'Website', durationSeconds: 1800 },
-			{ date: '02 Jan 2026', project: 'ERPNext', durationSeconds: 5400 }
+			{ date: '02 Jan 2026', project: 'ERPNext', durationSeconds: 7200 }
 		]);
 
-		assert.strictEqual(result.averageSessionSeconds, 3600);
-		assert.strictEqual(result.longestSessionSeconds, 5400);
+		assert.strictEqual(result.averageSessionSeconds, 4200);
+		assert.strictEqual(result.longestSessionSeconds, 7200);
 		assert.strictEqual(result.mostProductiveDay, '02 Jan 2026');
 		assert.strictEqual(result.topProject, 'ERPNext');
 		assert.deepStrictEqual(result.dailyTotals, [
 			{ date: '01 Jan 2026', durationSeconds: 5400 },
-			{ date: '02 Jan 2026', durationSeconds: 5400 }
+			{ date: '02 Jan 2026', durationSeconds: 7200 }
 		]);
 	});
 
