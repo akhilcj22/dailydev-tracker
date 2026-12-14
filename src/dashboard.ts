@@ -136,6 +136,8 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 
 	return {
 		period: viewedPeriod,
+		customStartDate,
+		customEndDate,
 		active,
 		entries,
 		totals,
