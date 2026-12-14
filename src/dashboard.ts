@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as crypto from 'crypto';
 import * as db from './db';
 import * as session from './session';
 import { pickTaskTarget, promptForTaskDescription } from './taskPicker';
@@ -109,6 +111,79 @@ function postState(context: vscode.ExtensionContext): void {
 	panel?.webview.postMessage({ type: 'state', state: buildState(context) });
 }
 
+function buildSummary(state: DashboardState): string {
+	const projectLines = state.totals.length
+		? state.totals.map((total) => `- ${total.projectName}: ${total.totalLabel}`).join('\n')
+		: '- No recorded work';
+	const entryLines = state.entries.map((entry) =>
+		`- ${entry.projectName} | ${entry.description} | ${entry.startLabel}–${entry.endLabel} | ${entry.durationLabel}`
+	).join('\n');
+
+	return [
+		`DailyDev Tracker — ${state.dateLabel}`,
+		'',
+		'Project totals:',
+		projectLines,
+		`Total: ${state.grandTotalLabel}`,
+		'',
+		'Work entries:',
+		entryLines || '- No entries'
+	].join('\n');
+}
+
+function csvCell(value: string | number): string {
+	const text = String(value);
+	return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+async function copySummary(context: vscode.ExtensionContext): Promise<void> {
+	await vscode.env.clipboard.writeText(buildSummary(buildState(context)));
+	vscode.window.showInformationMessage('Daily summary copied to clipboard.');
+}
+
+async function exportCsv(context: vscode.ExtensionContext): Promise<void> {
+	const state = buildState(context);
+	const choice = await vscode.window.showWarningMessage(
+		'CSV files are plain text and are not encrypted like your local DailyDev database. Continue only if you are comfortable storing this work information in the selected location.',
+		{ modal: true },
+		'Export CSV'
+	);
+	if (choice !== 'Export CSV') {
+		return;
+	}
+
+	const datePart = state.dateLabel.replace(/^Today — /, '').replace(/[^A-Za-z0-9-]+/g, '-');
+	const uri = await vscode.window.showSaveDialog({
+		saveLabel: 'Export DailyDev CSV',
+		filters: { 'CSV files': ['csv'] },
+		title: `Export DailyDev-${datePart}.csv`
+	});
+	if (!uri) {
+		return;
+	}
+
+	const rows = [
+		['Project', 'Task', 'Start', 'End', 'Duration', 'Duration Seconds'],
+		...state.entries.map((entry) => [
+			entry.projectName,
+			entry.description,
+			entry.startLabel,
+			entry.endLabel,
+			entry.durationLabel,
+			entry.durationSeconds
+		])
+	];
+	const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+	try {
+		// showSaveDialog handles the user's overwrite confirmation before this write.
+		await fs.promises.writeFile(uri.fsPath, csv, { encoding: 'utf8' });
+		vscode.window.showInformationMessage('DailyDev CSV exported successfully.');
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		vscode.window.showErrorMessage(`Could not export DailyDev CSV: ${detail}`);
+	}
+}
+
 function startTicking(context: vscode.ExtensionContext): void {
 	stopTicking();
 	tickInterval = setInterval(() => postState(context), 1000);
@@ -204,12 +279,7 @@ async function addMissingEntry(): Promise<void> {
 }
 
 function getNonce(): string {
-	const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-	let text = '';
-	for (let i = 0; i < 32; i++) {
-		text += possible.charAt(Math.floor(Math.random() * possible.length));
-	}
-	return text;
+	return crypto.randomBytes(16).toString('hex');
 }
 
 function getHtml(): string {
@@ -249,6 +319,8 @@ function getHtml(): string {
 			<button id="prevDayBtn" class="secondary">◀ Prev day</button>
 			<button id="todayBtn" class="secondary">Today</button>
 			<button id="addEntryBtn">+ Add forgotten entry</button>
+			<button id="copySummaryBtn" class="secondary">Copy Summary</button>
+			<button id="exportCsvBtn" class="secondary">Export CSV</button>
 		</div>
 	</div>
 
@@ -280,6 +352,8 @@ function getHtml(): string {
 	document.getElementById('addEntryBtn').addEventListener('click', () => send('addEntry'));
 	document.getElementById('prevDayBtn').addEventListener('click', () => send('prevDay'));
 	document.getElementById('todayBtn').addEventListener('click', () => send('today'));
+	document.getElementById('copySummaryBtn').addEventListener('click', () => send('copySummary'));
+	document.getElementById('exportCsvBtn').addEventListener('click', () => send('exportCsv'));
 
 	function renderActive(active, isToday) {
 		const card = document.getElementById('activeCard');
@@ -375,7 +449,8 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 	viewedDayOffset = 0;
 	panel = vscode.window.createWebviewPanel('dailydevDashboard', 'DailyDev Tracker', vscode.ViewColumn.One, {
 		enableScripts: true,
-		retainContextWhenHidden: true
+		retainContextWhenHidden: true,
+		localResourceRoots: []
 	});
 	panel.webview.html = getHtml();
 
@@ -414,17 +489,23 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 				await vscode.commands.executeCommand('dailydev-tracker.switchTask');
 				break;
 			case 'editEntry':
-				if (message.id !== undefined) {
-					await editEntry(message.id);
+				if (Number.isSafeInteger(message.id) && message.id! > 0) {
+					await editEntry(message.id!);
 				}
 				break;
 			case 'resumeEntry':
-				if (message.id !== undefined) {
-					await resumeEntry(context, message.id);
+				if (Number.isSafeInteger(message.id) && message.id! > 0) {
+					await resumeEntry(context, message.id!);
 				}
 				break;
 			case 'addEntry':
 				await addMissingEntry();
+				break;
+			case 'copySummary':
+				await copySummary(context);
+				break;
+			case 'exportCsv':
+				await exportCsv(context);
 				break;
 			case 'prevDay':
 				viewedDayOffset += 1;

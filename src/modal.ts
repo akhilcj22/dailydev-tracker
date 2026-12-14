@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as crypto from 'crypto';
 
 export interface ModalInputOptions {
 	title: string;
@@ -13,12 +14,7 @@ function escapeHtml(value: string): string {
 }
 
 function getNonce(): string {
-	const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-	let text = '';
-	for (let i = 0; i < 32; i++) {
-		text += possible.charAt(Math.floor(Math.random() * possible.length));
-	}
-	return text;
+	return crypto.randomBytes(16).toString('hex');
 }
 
 function getHtml(options: ModalInputOptions): string {
@@ -125,7 +121,7 @@ export function showModalInput(options: ModalInputOptions): Promise<string | und
 			'dailydevModalInput',
 			options.title,
 			vscode.ViewColumn.Active,
-			{ enableScripts: true, retainContextWhenHidden: false }
+			{ enableScripts: true, retainContextWhenHidden: false, localResourceRoots: [] }
 		);
 
 		let resolved = false;

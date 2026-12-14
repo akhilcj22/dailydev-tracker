@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { computeElapsedMs } from '../session';
 import { ActiveSession } from '../models';
 import { formatIstTime24h } from '../istTime';
-import { stubStartTaskModal, stubModalInput, findProjectOptionValue } from './testUtils';
+import { stubStartTaskModal, stubModalInput, findProjectOptionValue, stubGenericWebviewPanel } from './testUtils';
 
 suite('time tracking', () => {
 	test('computeElapsedMs excludes time spent paused', () => {
@@ -196,5 +196,47 @@ suite('time tracking', () => {
 			// time, but this must reflect the backdated start, not ~0s from "now".
 			assert.ok(totalSeconds >= 9 * 60, `expected duration to reflect the backdated start time, got ${totalSeconds}s`);
 		});
+
+		test('cancelling task switch leaves the current task running', async () => {
+			await getExtension();
+			const originalShowInformationMessage = vscode.window.showInformationMessage;
+			const originalShowWarningMessage = vscode.window.showWarningMessage;
+			const projectName = `Switch Cancel ${Date.now()}`;
+
+			try {
+				(vscode.window as any).showInformationMessage = async () => undefined;
+				(vscode.window as any).showWarningMessage = async () => undefined;
+				await vscode.commands.executeCommand('dailydev-tracker.stopTask');
+
+				const restoreStart = stubStartTaskModal(() => ({
+					projectValue: 'add-new',
+					newProjectName: projectName,
+					description: 'Keep this task running'
+				}));
+				await vscode.commands.executeCommand('dailydev-tracker.startTask');
+				restoreStart();
+
+				const restoreCancelledSwitch = stubStartTaskModal(() => undefined);
+				await vscode.commands.executeCommand('dailydev-tracker.switchTask');
+				restoreCancelledSwitch();
+
+				const fakePanel = stubGenericWebviewPanel();
+				try {
+					await vscode.commands.executeCommand('dailydev-tracker.showDashboard');
+					const state = fakePanel.posted.at(-1)?.state as { active: { label: string; description: string } | null };
+					assert.ok(state.active, 'the original task should remain active after cancelling the switch');
+					assert.strictEqual(state.active!.label, projectName);
+					assert.strictEqual(state.active!.description, 'Keep this task running');
+				} finally {
+					fakePanel.closePanel();
+					fakePanel.restore();
+				}
+			} finally {
+				await vscode.commands.executeCommand('dailydev-tracker.stopTask');
+				(vscode.window as any).showInformationMessage = originalShowInformationMessage;
+				(vscode.window as any).showWarningMessage = originalShowWarningMessage;
+			}
+		});
+
 	});
 });

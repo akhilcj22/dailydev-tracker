@@ -58,6 +58,27 @@ suite('security & data protection (Phase 8)', () => {
 		assert.ok(db.findProjectByName(projectName), 'data must still be readable after re-initializing with the same key');
 	});
 
+	test('atomic persistence leaves a complete encrypted database and no temporary files', async () => {
+		const dir = freshStorageDir();
+		const context = fakeContext(dir);
+		await db.init(context);
+
+		for (let i = 0; i < 5; i++) {
+			db.addProject(`Atomic Persistence ${i} ${Date.now()}`);
+		}
+
+		const dbFilePath = path.join(dir, 'dailydev-tracker.sqlite');
+		const onDisk = fs.readFileSync(dbFilePath);
+		assert.ok(onDisk.length > 28, 'encrypted database should contain an IV, auth tag and ciphertext');
+		assert.deepStrictEqual(
+			fs.readdirSync(dir).filter((name) => name.includes('.tmp-')),
+			[],
+			'temporary snapshots should be cleaned up after successful persistence'
+		);
+
+		await db.init(context);
+	});
+
 	if (process.platform !== 'win32') {
 		test('the data file is restricted to the current user (chmod 600)', async () => {
 			const dir = freshStorageDir();
