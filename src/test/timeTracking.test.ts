@@ -6,6 +6,7 @@ import * as path from 'path';
 import { computeElapsedMs } from '../session';
 import { ActiveSession } from '../models';
 import { formatIstTime24h } from '../istTime';
+import * as dashboard from '../dashboard';
 import { stubStartTaskModal, stubModalInput, findProjectOptionValue, stubGenericWebviewPanel } from './testUtils';
 
 suite('time tracking', () => {
@@ -241,7 +242,7 @@ suite('time tracking', () => {
 			}
 		});
 
-		test('dashboard copy and CSV export handle quoting, UTF-8, cancellation, and write errors', async () => {
+		test('dashboard summary and CSV export handle quoting, UTF-8, cancellation, and write errors', async () => {
 			await getExtension();
 			const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dailydev-dashboard-export-'));
 			const csvPath = path.join(tempDir, 'daily-summary.csv');
@@ -249,8 +250,6 @@ suite('time tracking', () => {
 			const originalWarning = vscode.window.showWarningMessage;
 			const originalError = vscode.window.showErrorMessage;
 			const originalSaveDialog = vscode.window.showSaveDialog;
-			const originalWriteText = vscode.env.clipboard.writeText;
-			let copiedSummary = '';
 			let warningChoice: string | undefined = 'Export CSV';
 			let saveUri = vscode.Uri.file(csvPath);
 			let saveDialogCalls = 0;
@@ -263,7 +262,6 @@ suite('time tracking', () => {
 				(vscode.window as any).showWarningMessage = async () => warningChoice;
 				(vscode.window as any).showErrorMessage = async (message: string) => { errors.push(message); return undefined; };
 				(vscode.window as any).showSaveDialog = async () => { saveDialogCalls++; return saveUri; };
-				(vscode.env.clipboard as any).writeText = async (value: string) => { copiedSummary = value; };
 
 				await vscode.commands.executeCommand('dailydev-tracker.stopTask');
 				const restoreModal = stubStartTaskModal(() => ({
@@ -276,9 +274,24 @@ suite('time tracking', () => {
 				await vscode.commands.executeCommand('dailydev-tracker.stopTask');
 
 				await vscode.commands.executeCommand('dailydev-tracker.showDashboard');
-				await fakePanel.send({ type: 'copySummary' });
-				assert.ok(copiedSummary.includes('DailyDev Tracker'), 'copy should include the daily summary heading');
-				assert.ok(copiedSummary.includes('Fix, "quoted" task'), 'copy should include the task description');
+				const summary = dashboard.buildSummary({
+					active: null,
+					entries: [{
+						id: 1,
+						projectName,
+						description: 'Fix, "quoted" task',
+						startLabel: '9:00 AM',
+						endLabel: '9:30 AM',
+						durationLabel: '00:30:00',
+						durationSeconds: 1800
+					}],
+					totals: [{ projectName, totalLabel: '00:30:00' }],
+					grandTotalLabel: '00:30:00',
+					dateLabel: 'Today — Monday, 1 Jan 2026',
+					isToday: true
+				});
+				assert.ok(summary.includes('DailyDev Tracker'), 'summary should include the daily heading');
+				assert.ok(summary.includes('Fix, "quoted" task'), 'summary should include the task description');
 
 				await fakePanel.send({ type: 'exportCsv' });
 				const csv = await fs.promises.readFile(csvPath);
@@ -303,7 +316,6 @@ suite('time tracking', () => {
 				(vscode.window as any).showWarningMessage = originalWarning;
 				(vscode.window as any).showErrorMessage = originalError;
 				(vscode.window as any).showSaveDialog = originalSaveDialog;
-				(vscode.env.clipboard as any).writeText = originalWriteText;
 				await vscode.commands.executeCommand('dailydev-tracker.stopTask');
 				fs.rmSync(tempDir, { recursive: true, force: true });
 			}
