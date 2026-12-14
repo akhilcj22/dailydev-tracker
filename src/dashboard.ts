@@ -113,11 +113,11 @@ function postState(context: vscode.ExtensionContext): void {
 
 function buildSummary(state: DashboardState): string {
 	const projectLines = state.totals.length
-		? state.totals.map((total) => `- ${total.projectName}: ${total.totalLabel}`).join('\${ch}')
+		? state.totals.map((total) => `- ${total.projectName}: ${total.totalLabel}`).join('\n')
 		: '- No recorded work';
 	const entryLines = state.entries.map((entry) =>
 		`- ${entry.projectName} | ${entry.description} | ${entry.startLabel}–${entry.endLabel} | ${entry.durationLabel}`
-	).join('\${ch}');
+	).join('\n');
 
 	return [
 		`DailyDev Tracker — ${state.dateLabel}`,
@@ -128,7 +128,7 @@ function buildSummary(state: DashboardState): string {
 		'',
 		'Work entries:',
 		entryLines || '- No entries'
-	].join('\${ch}');
+	].join('\n');
 }
 
 function csvCell(value: string | number): string {
@@ -173,7 +173,7 @@ async function exportCsv(context: vscode.ExtensionContext): Promise<void> {
 			entry.durationSeconds
 		])
 	];
-	const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\\r\\n') + '\\r\\n';
+	const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 	try {
 		// showSaveDialog handles the user's overwrite confirmation before this write.
 		await fs.promises.writeFile(uri.fsPath, csv, { encoding: 'utf8' });
