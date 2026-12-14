@@ -104,7 +104,15 @@ export async function activate(context: vscode.ExtensionContext) {
 				return undefined;
 			}
 			const tags = [...new Set(tagsInput.split(',').map((tag) => tag.trim()).filter(Boolean))];
-			return { category, tags };
+			const description = await vscode.window.showInputBox({
+				prompt: 'Short project description (optional)',
+				placeHolder: 'What is this project about?',
+				value: project?.description ?? ''
+			});
+			if (description === undefined) {
+				return undefined;
+			}
+			return { category, tags, description: description.trim() };
 		};
 
 		const action = await vscode.window.showQuickPick(
@@ -124,7 +132,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			if (!details) {
 				return;
 			}
-			db.addProject(name, details.category, details.tags);
+			db.addProject(name, details.category, details.tags, details.description);
 			vscode.window.showInformationMessage(`Project "${name}" added.`);
 			return;
 		}
@@ -158,7 +166,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			if (!details) {
 				return;
 			}
-			db.updateProjectDetails(project.id, details.category, details.tags);
+			db.updateProjectDetails(project.id, details.category, details.tags, details.description);
 			vscode.window.showInformationMessage(`Updated "${project.name}".`);
 		} else {
 			const archived = !project.archived;
