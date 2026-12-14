@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import initSqlJs = require('sql.js');
-import { NewWorkLog, Project, WorkCategory, WorkLog, WorkLogWithProjectName } from './models';
+import { ActiveSession, NewWorkLog, Project, WorkCategory, WorkLog, WorkLogWithProjectName } from './models';
 
 let sql: import('sql.js').SqlJsStatic;
 let db: import('sql.js').Database;
@@ -198,6 +198,10 @@ const SCHEMA = `
 		ended_at TEXT
 	);
 	CREATE INDEX IF NOT EXISTS idx_work_log_segments_log_time ON work_log_segments(work_log_id, started_at, ended_at);
+	CREATE TABLE IF NOT EXISTS active_session_state (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		payload TEXT
+	);
 `;
 
 export class DatabaseDecryptionError extends Error {
@@ -389,6 +393,49 @@ export function addWorkLog(entry: NewWorkLog): WorkLog {
 function getLastInsertRowId(): number {
 	const result = db.exec('SELECT last_insert_rowid()');
 	return Number(result[0].values[0][0]);
+}
+
+/** Read the durable session journal. `initialized` distinguishes a deliberately cleared session from pre-journal versions. */
+export function getPersistedActiveSession(): { initialized: boolean; session?: ActiveSession } {
+	const result = db.exec('SELECT payload FROM active_session_state WHERE id = 1');
+	if (result.length === 0) {
+		return { initialized: false };
+	}
+	const payload = result[0].values[0][0];
+	return payload === null
+		? { initialized: true }
+		: { initialized: true, session: JSON.parse(String(payload)) as ActiveSession };
+}
+
+/** Persist the session journal in the same encrypted database as its work log. */
+export function saveActiveSession(session: ActiveSession | undefined): void {
+	db.run(
+		'INSERT INTO active_session_state (id, payload) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload',
+		[session ? JSON.stringify(session) : null]
+	);
+	persist();
+}
+
+export function hasOpenWorkLogSegment(id: number): boolean {
+	return db.exec('SELECT 1 FROM work_log_segments WHERE work_log_id = ? AND ended_at IS NULL LIMIT 1', [id]).length > 0;
+}
+
+export function getLastWorkLogSegmentEnd(id: number): string | undefined {
+	const result = db.exec('SELECT ended_at FROM work_log_segments WHERE work_log_id = ? AND ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 1', [id]);
+	return result.length ? String(result[0].values[0][0]) : undefined;
+}
+
+export function listOpenWorkLogs(): WorkLogWithProjectName[] {
+	const result = db.exec(
+		`SELECT w.id, w.project_id, w.category, w.description, w.start_time, w.end_time, w.duration_seconds, w.completed,
+				COALESCE(p.name, 'Client Support') AS project_name
+		 FROM work_logs w LEFT JOIN projects p ON p.id = w.project_id
+		 WHERE w.end_time IS NULL ORDER BY w.start_time DESC`
+	);
+	return (result[0]?.values ?? []).map((row) => ({
+		...rowToWorkLog(row.slice(0, 8)),
+		projectName: String(row[8])
+	}));
 }
 
 function rowToWorkLog(row: (string | number | Uint8Array | null)[]): WorkLog {
