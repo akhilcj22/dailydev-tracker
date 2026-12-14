@@ -29,6 +29,10 @@
         "title": "DailyDev: Add Project"
       },
       {
+        "command": "dailydev-tracker.manageProjects",
+        "title": "DailyDev: Manage Projects"
+      },
+      {
         "command": "dailydev-tracker.switchTask",
         "title": "DailyDev: Switch Task"
       },
