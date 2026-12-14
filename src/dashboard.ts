@@ -144,11 +144,15 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		totalLabel: formatDuration(totalSeconds * 1000)
 	}));
 	const grandTotalSeconds = entries.reduce((sum, entry) => sum + entry.durationSeconds, 0);
+	const dailyTrackedTime = db.listDailyTrackedTimeBetween(startIso, endIso, selectedProject).map((item) => ({
+		date: formatIstDateLong(new Date(`${item.date}T00:00:00+05:30`)),
+		durationSeconds: item.durationSeconds
+	}));
 	const analytics = calculateProductivityAnalytics(entries.map((entry) => ({
 		date: entry.startDateLabel,
 		project: entry.projectName,
 		durationSeconds: entry.durationSeconds
-	})));
+	})), dailyTrackedTime);
 
 	return {
 		period: viewedPeriod,
