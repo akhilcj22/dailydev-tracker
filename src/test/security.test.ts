@@ -131,6 +131,30 @@ suite('security & data protection (Phase 8)', () => {
 		);
 	});
 
+	test('allocates active work intervals to each calendar day across midnight and pauses', async () => {
+		const dir = freshStorageDir();
+		await db.init(fakeContext(dir));
+		const start = '2026-01-01T23:50:00.000Z';
+		const pause = '2026-01-02T00:10:00.000Z';
+		const resume = '2026-01-02T00:20:00.000Z';
+		const end = '2026-01-02T00:40:00.000Z';
+		const log = db.addWorkLog({
+			projectId: null,
+			category: 'client-support',
+			description: 'Cross-midnight test',
+			startTime: start
+		});
+		db.pauseWorkLogSegment(log.id, pause);
+		db.resumeWorkLogSegment(log.id, resume);
+		db.finishWorkLog(log.id, end, 40 * 60);
+
+		const firstDay = db.listFinishedWorkLogsBetween('2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z');
+		const secondDay = db.listFinishedWorkLogsBetween('2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z');
+		assert.strictEqual(firstDay[0]?.durationSeconds, 10 * 60, 'only the active ten minutes before midnight belong to day one');
+		assert.strictEqual(secondDay[0]?.durationSeconds, 30 * 60, 'the ten minutes after midnight plus the resumed twenty minutes belong to day two');
+		assert.strictEqual((firstDay[0]?.durationSeconds ?? 0) + (secondDay[0]?.durationSeconds ?? 0), 40 * 60);
+	});
+
 	test('a missing or mismatched encryption key never quarantines or overwrites the original database', async () => {
 		const dir = freshStorageDir();
 		const originalContext = fakeContext(dir);
