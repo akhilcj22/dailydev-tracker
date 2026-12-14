@@ -182,6 +182,20 @@ const SCHEMA = `
 	);
 `;
 
+export class DatabaseDecryptionError extends Error {
+	constructor() {
+		super('The encrypted database could not be decrypted with the available key. The original file has been preserved.');
+		this.name = 'DatabaseDecryptionError';
+	}
+}
+
+export class DatabaseMigrationError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'DatabaseMigrationError';
+	}
+}
+
 export async function init(context: vscode.ExtensionContext): Promise<void> {
 	const storageDir = context.globalStorageUri.fsPath;
 	fs.mkdirSync(storageDir, { recursive: true });
@@ -193,39 +207,59 @@ export async function init(context: vscode.ExtensionContext): Promise<void> {
 	});
 
 	const onDisk = fs.existsSync(dbFilePath) ? fs.readFileSync(dbFilePath) : undefined;
+	const isLegacyPlaintext = !!onDisk && onDisk.subarray(0, SQLITE_MAGIC.length).equals(SQLITE_MAGIC);
+	let existing: Buffer | undefined;
+
+	// Authentication failure is not proof of corruption: it can mean the OS keychain was
+	// reset, the user profile was moved, or a key was lost. Never quarantine or overwrite
+	// encrypted bytes unless decryption succeeded and SQLite itself then proves unreadable.
+	if (onDisk && !isLegacyPlaintext) {
+		try {
+			existing = decrypt(onDisk, context, storageDir);
+		} catch (error) {
+			if (error instanceof Error && error.message === 'Decryption failed') {
+				vscode.window.showErrorMessage(
+					'DailyDev Tracker could not unlock its encrypted database. Your original data file was preserved. Restore the matching encryption key or a backup before continuing.'
+				);
+				throw new DatabaseDecryptionError();
+			}
+			throw error;
+		}
+	} else if (isLegacyPlaintext) {
+		existing = onDisk;
+	}
+
 	try {
-		const isLegacyPlaintext = onDisk && onDisk.subarray(0, SQLITE_MAGIC.length).equals(SQLITE_MAGIC);
-		// A legacy plaintext file (from before encryption-at-rest) is migrated in place: load it as-is,
-		// then the unconditional persist() below re-saves it encrypted.
-		const existing = isLegacyPlaintext ? onDisk : onDisk ? decrypt(onDisk, context, storageDir) : undefined;
 		db = new sql.Database(existing);
+	} catch (error) {
+		if (!onDisk || !existing) {
+			throw error;
+		}
+		const quarantinePath = `${dbFilePath}.corrupt-${Date.now()}`;
+		fs.copyFileSync(dbFilePath, quarantinePath);
+		vscode.window.showErrorMessage(
+			`DailyDev Tracker's database could not be read by SQLite. A copy was preserved at ${quarantinePath}; a fresh database will be created.`
+		);
+		db = new sql.Database();
+	}
+
+	try {
 		db.run(SCHEMA);
 		migrateSchema();
 	} catch (error) {
-		// A corrupted (or unreadable — e.g. wrong/lost key) data file would otherwise crash
-		// activate() on every startup, permanently bricking the extension. Quarantine it and start
-		// fresh so tracking keeps working — losing unreadable history is better than losing the
-		// extension entirely.
-		if (onDisk) {
-			const quarantinePath = `${dbFilePath}.corrupt-${Date.now()}`;
-			fs.renameSync(dbFilePath, quarantinePath);
-			vscode.window.showErrorMessage(
-				`DailyDev Tracker's data file was unreadable and has been moved to ${quarantinePath}. Starting with a fresh database.`
-			);
-		}
-		db = new sql.Database();
-		db.run(SCHEMA);
-		migrateSchema();
+		// A migration failure is not corruption. Leave the original on-disk file untouched
+		// and fail activation so a later fixed version can retry the migration.
+		throw new DatabaseMigrationError(error instanceof Error ? error.message : String(error));
 	}
 	persist();
 }
 
-/** Adds columns introduced after the initial CREATE TABLE to databases that predate them. */
+/** Apply additive schema migrations explicitly; do not swallow unrelated SQL errors. */
 function migrateSchema(): void {
-	try {
+	const result = db.exec('PRAGMA table_info(work_logs)');
+	const columns = result[0]?.values.map((row) => String(row[1])) ?? [];
+	if (!columns.includes('completed')) {
 		db.run('ALTER TABLE work_logs ADD COLUMN completed INTEGER NOT NULL DEFAULT 0');
-	} catch {
-		// Already has the column.
 	}
 }
 
