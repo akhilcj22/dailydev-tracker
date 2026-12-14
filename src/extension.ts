@@ -34,11 +34,20 @@ async function startNewTaskFlow(context: vscode.ExtensionContext): Promise<void>
 }
 
 async function switchTaskFlow(context: vscode.ExtensionContext): Promise<void> {
+	// Ask for and validate the next task before stopping the current one. If the user
+	// cancels the modal, the existing session remains active and its timer is untouched.
+	const result = await showStartTaskModal();
+	if (!result) {
+		return;
+	}
+
 	const stopped = await session.stopSession(context);
 	if (stopped) {
 		vscode.window.showInformationMessage(formatStoppedMessage(stopped));
 	}
-	await startNewTaskFlow(context);
+
+	await session.beginSession(context, result.target, result.description, result.startTime);
+	vscode.window.showInformationMessage(`Started: ${result.target.label} — ${result.description}`);
 }
 
 function formatEntryTimeRange(entry: WorkLogWithProjectName): string {
