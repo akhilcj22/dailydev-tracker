@@ -359,13 +359,14 @@ export function findProjectByName(name: string): Project | undefined {
 }
 
 export function addWorkLog(entry: NewWorkLog): WorkLog {
+	let id = 0;
 	db.run('BEGIN');
 	try {
 		db.run(
 			'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds) VALUES (?, ?, ?, ?, NULL, NULL)',
 			[entry.projectId, entry.category, entry.description, entry.startTime]
 		);
-		const id = getLastInsertRowId();
+		id = getLastInsertRowId();
 		db.run('INSERT INTO work_log_segments (work_log_id, started_at, ended_at) VALUES (?, ?, NULL)', [id, entry.startTime]);
 		db.run('COMMIT');
 		persist();
@@ -535,22 +536,55 @@ export function updateWorkLogDescription(id: number, description: string): WorkL
 }
 
 export function listFinishedWorkLogsBetween(startIso: string, endIso: string): WorkLogWithProjectName[] {
+	const startMs = new Date(startIso).getTime();
+	const endMs = new Date(endIso).getTime();
 	const result = db.exec(
 		`SELECT w.id, w.project_id, w.category, w.description, w.start_time, w.end_time, w.duration_seconds, w.completed,
-				COALESCE(p.name, 'Client Support') AS project_name
+				COALESCE(p.name, 'Client Support') AS project_name, w.legacy_duration_seconds
 		 FROM work_logs w
 		 LEFT JOIN projects p ON p.id = w.project_id
-		 WHERE w.end_time IS NOT NULL AND w.start_time >= ? AND w.start_time < ?
+		 WHERE w.end_time IS NOT NULL AND w.start_time < ? AND w.end_time > ?
 		 ORDER BY w.start_time ASC`,
-		[startIso, endIso]
+		[endIso, startIso]
 	);
 	if (result.length === 0) {
 		return [];
 	}
-	return result[0].values.map((row) => ({
-		...rowToWorkLog(row.slice(0, 8)),
-		projectName: String(row[8])
-	}));
+
+	const entries: WorkLogWithProjectName[] = [];
+	for (const row of result[0].values) {
+		const log = rowToWorkLog(row.slice(0, 8));
+		const segments = db.exec(
+			' SELECT started_at, ended_at FROM work_log_segments WHERE work_log_id = ? AND ended_at IS NOT NULL AND started_at < ? AND ended_at > ?',
+			[log.id, endIso, startIso]
+		);
+		let trackedMs = 0;
+		for (const segment of segments[0]?.values ?? []) {
+			const segmentStart = new Date(String(segment[0])).getTime();
+			const segmentEnd = new Date(String(segment[1])).getTime();
+			trackedMs += Math.max(0, Math.min(segmentEnd, endMs) - Math.max(segmentStart, startMs));
+		}
+
+		const hasAnySegments = db.exec('SELECT 1 FROM work_log_segments WHERE work_log_id = ? LIMIT 1', [log.id]).length > 0;
+		const startsOnThisDay = log.startTime >= startIso && log.startTime < endIso;
+		if (hasAnySegments && startsOnThisDay) {
+			trackedMs += Number(row[9] ?? 0) * 1000;
+		}
+		if (!hasAnySegments && startsOnThisDay) {
+			// Legacy entries have no pause timestamps. Keep their full recorded duration on
+			// their original start date; do not invent a cross-midnight split.
+			trackedMs = (log.durationSeconds ?? 0) * 1000;
+		}
+		if (trackedMs <= 0) {
+			continue;
+		}
+		entries.push({
+			...log,
+			durationSeconds: Math.round(trackedMs / 1000),
+			projectName: String(row[8])
+		});
+	}
+	return entries;
 }
 
 export function listRecentDescriptions(projectId: number | null, limit: number): string[] {
@@ -580,8 +614,8 @@ export function addFinishedWorkLog(entry: {
 	db.run('BEGIN');
 	try {
 		db.run(
-			'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds, legacy_duration_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)',
-			[entry.projectId, entry.category, entry.description, entry.startTime, entry.endTime, entry.durationSeconds, entry.durationSeconds]
+			'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds, legacy_duration_seconds) VALUES (?, ?, ?, ?, ?, ?, 0)',
+			[entry.projectId, entry.category, entry.description, entry.startTime, entry.endTime, entry.durationSeconds]
 		);
 		const id = getLastInsertRowId();
 		db.run('INSERT INTO work_log_segments (work_log_id, started_at, ended_at) VALUES (?, ?, ?)', [id, entry.startTime, entry.endTime]);
