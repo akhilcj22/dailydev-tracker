@@ -156,7 +156,7 @@ async function exportCsv(context: vscode.ExtensionContext): Promise<void> {
 	const uri = await vscode.window.showSaveDialog({
 		saveLabel: 'Export DailyDev CSV',
 		filters: { 'CSV files': ['csv'] },
-		defaultUri: vscode.Uri.file(`DailyDev-${datePart}.csv`)
+		title: `Export DailyDev-${datePart}.csv`
 	});
 	if (!uri) {
 		return;
@@ -174,13 +174,14 @@ async function exportCsv(context: vscode.ExtensionContext): Promise<void> {
 		])
 	];
 	const csv = '\\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\\r\\n') + '\\r\\n';
-	await fs.promises.writeFile(uri.fsPath, csv, { encoding: 'utf8', flag: 'wx' }).catch(async (error: NodeJS.ErrnoException) => {
-		if (error.code !== 'EEXIST') {
-			throw error;
-		}
+	try {
+		// showSaveDialog handles the user's overwrite confirmation before this write.
 		await fs.promises.writeFile(uri.fsPath, csv, { encoding: 'utf8' });
-	});
-	vscode.window.showInformationMessage('DailyDev CSV exported successfully.');
+		vscode.window.showInformationMessage('DailyDev CSV exported successfully.');
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		vscode.window.showErrorMessage(`Could not export DailyDev CSV: ${detail}`);
+	}
 }
 
 function startTicking(context: vscode.ExtensionContext): void {
