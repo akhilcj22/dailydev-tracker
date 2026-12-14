@@ -112,7 +112,7 @@ suite('crash recovery (Phase 7)', () => {
 	test('db.init quarantines an unreadable data file and starts fresh instead of crashing', async () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dailydev-tracker-corrupt-test-'));
 		const dbFilePath = path.join(dir, 'dailydev-tracker.sqlite');
-		fs.writeFileSync(dbFilePath, 'this is not a valid sqlite file');
+		fs.writeFileSync(dbFilePath, Buffer.concat([Buffer.from('SQLite format 3\\0', 'utf8'), Buffer.from('not a real database')]));
 
 		const originalShowErrorMessage = vscode.window.showErrorMessage;
 		const errorMessages: string[] = [];
@@ -133,7 +133,7 @@ suite('crash recovery (Phase 7)', () => {
 			const project = db.addProject(`Post Recovery ${Date.now()}`);
 			assert.ok(project.id > 0);
 
-			assert.ok(errorMessages.some((m) => m.includes('unreadable')), 'expected a warning about the corrupt file');
+			assert.ok(errorMessages.some((m) => m.toLowerCase().includes('corruption') || m.toLowerCase().includes('could not be read')), 'expected a warning about the corrupt file');
 
 			const remainingFiles = fs.readdirSync(dir);
 			assert.ok(
