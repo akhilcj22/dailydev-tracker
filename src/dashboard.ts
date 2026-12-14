@@ -194,7 +194,7 @@ export function buildSummary(state: DashboardState): string {
 		? state.totals.map((total) => `- ${total.projectName}: ${total.totalLabel}`).join('\n')
 		: '- No recorded work';
 	const entryLines = state.entries.map((entry) =>
-		`- ${entry.startDateLabel} | ${entry.projectName} | ${entry.description} | ${entry.startLabel}–${entry.endLabel} | ${entry.durationLabel}`
+		`- ${entry.startDateLabel} | ${entry.projectName} | ${entry.projectCategory} | ${entry.description} | ${entry.startLabel}–${entry.endLabel} | ${entry.durationLabel}`
 	).join('\n');
 
 	return [
@@ -669,6 +669,7 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 	viewedDayOffset = 0;
 	viewedPeriod = 'day';
 	selectedProject = '';
+	selectedCategory = '';
 	panel = vscode.window.createWebviewPanel('dailydevDashboard', 'DailyDev Tracker', vscode.ViewColumn.One, {
 		enableScripts: true,
 		retainContextWhenHidden: true,
