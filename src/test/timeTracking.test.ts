@@ -1,5 +1,8 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { computeElapsedMs } from '../session';
 import { ActiveSession } from '../models';
 import { formatIstTime24h } from '../istTime';
@@ -235,6 +238,74 @@ suite('time tracking', () => {
 				await vscode.commands.executeCommand('dailydev-tracker.stopTask');
 				(vscode.window as any).showInformationMessage = originalShowInformationMessage;
 				(vscode.window as any).showWarningMessage = originalShowWarningMessage;
+			}
+		});
+
+		test('dashboard copy and CSV export handle quoting, UTF-8, cancellation, and write errors', async () => {
+			await getExtension();
+			const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dailydev-dashboard-export-'));
+			const csvPath = path.join(tempDir, 'daily-summary.csv');
+			const originalInfo = vscode.window.showInformationMessage;
+			const originalWarning = vscode.window.showWarningMessage;
+			const originalError = vscode.window.showErrorMessage;
+			const originalSaveDialog = vscode.window.showSaveDialog;
+			const originalWriteText = vscode.env.clipboard.writeText;
+			let copiedSummary = '';
+			let warningChoice: string | undefined = 'Export CSV';
+			let saveUri = vscode.Uri.file(csvPath);
+			let saveDialogCalls = 0;
+			const errors: string[] = [];
+			const projectName = `Export Test ${Date.now()}`;
+			const fakePanel = stubGenericWebviewPanel();
+
+			try {
+				(vscode.window as any).showInformationMessage = async () => undefined;
+				(vscode.window as any).showWarningMessage = async () => warningChoice;
+				(vscode.window as any).showErrorMessage = async (message: string) => { errors.push(message); return undefined; };
+				(vscode.window as any).showSaveDialog = async () => { saveDialogCalls++; return saveUri; };
+				(vscode.env.clipboard as any).writeText = async (value: string) => { copiedSummary = value; };
+
+				await vscode.commands.executeCommand('dailydev-tracker.stopTask');
+				const restoreModal = stubStartTaskModal(() => ({
+					projectValue: 'add-new',
+					newProjectName: projectName,
+					description: 'Fix, "quoted" task'
+				}));
+				await vscode.commands.executeCommand('dailydev-tracker.startTask');
+				restoreModal();
+				await vscode.commands.executeCommand('dailydev-tracker.stopTask');
+
+				await vscode.commands.executeCommand('dailydev-tracker.showDashboard');
+				await fakePanel.send({ type: 'copySummary' });
+				assert.ok(copiedSummary.includes('DailyDev Tracker'), 'copy should include the daily summary heading');
+				assert.ok(copiedSummary.includes('Fix, "quoted" task'), 'copy should include the task description');
+
+				await fakePanel.send({ type: 'exportCsv' });
+				const csv = await fs.promises.readFile(csvPath);
+				const csvText = csv.toString('utf8');
+				assert.strictEqual(csvText.charCodeAt(0), 0xFEFF, 'CSV should include a UTF-8 BOM');
+				assert.ok(csvText.includes('"Fix, ""quoted"" task"'), 'CSV should escape commas and embedded quotes');
+				assert.ok(csvText.includes('\\r\\n'), 'CSV should use CRLF line endings');
+
+				warningChoice = undefined;
+				const callsBeforeCancel = saveDialogCalls;
+				await fakePanel.send({ type: 'exportCsv' });
+				assert.strictEqual(saveDialogCalls, callsBeforeCancel, 'cancelling the warning should not open the save dialog');
+
+				warningChoice = 'Export CSV';
+				saveUri = vscode.Uri.file(tempDir); // writing to a directory must report an error
+				await fakePanel.send({ type: 'exportCsv' });
+				assert.ok(errors.some((message) => message.includes('Could not export DailyDev CSV')), 'write failures should be reported');
+			} finally {
+				fakePanel.closePanel();
+				fakePanel.restore();
+				(vscode.window as any).showInformationMessage = originalInfo;
+				(vscode.window as any).showWarningMessage = originalWarning;
+				(vscode.window as any).showErrorMessage = originalError;
+				(vscode.window as any).showSaveDialog = originalSaveDialog;
+				(vscode.env.clipboard as any).writeText = originalWriteText;
+				await vscode.commands.executeCommand('dailydev-tracker.stopTask');
+				fs.rmSync(tempDir, { recursive: true, force: true });
 			}
 		});
 
