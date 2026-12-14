@@ -24,7 +24,9 @@ suite('dashboard', () => {
 		await extension!.activate();
 
 		const originalShowInformationMessage = vscode.window.showInformationMessage;
+		const originalShowWarningMessage = vscode.window.showWarningMessage;
 		(vscode.window as any).showInformationMessage = async () => undefined;
+		(vscode.window as any).showWarningMessage = async () => undefined;
 
 		const fakePanel = stubGenericWebviewPanel();
 
@@ -73,6 +75,7 @@ suite('dashboard', () => {
 			fakePanel.closePanel();
 			fakePanel.restore();
 			(vscode.window as any).showInformationMessage = originalShowInformationMessage;
+			(vscode.window as any).showWarningMessage = originalShowWarningMessage;
 		}
 	});
 
