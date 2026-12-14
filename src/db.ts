@@ -188,8 +188,16 @@ const SCHEMA = `
 		description TEXT NOT NULL,
 		start_time TEXT NOT NULL,
 		end_time TEXT,
-		duration_seconds INTEGER
+		duration_seconds INTEGER,
+		legacy_duration_seconds INTEGER NOT NULL DEFAULT 0
 	);
+	CREATE TABLE IF NOT EXISTS work_log_segments (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		work_log_id INTEGER NOT NULL REFERENCES work_logs(id) ON DELETE CASCADE,
+		started_at TEXT NOT NULL,
+		ended_at TEXT
+	);
+	CREATE INDEX IF NOT EXISTS idx_work_log_segments_log_time ON work_log_segments(work_log_id, started_at, ended_at);
 `;
 
 export class DatabaseDecryptionError extends Error {
@@ -288,6 +296,9 @@ function migrateSchema(): void {
 	if (!columns.includes('completed')) {
 		db.run('ALTER TABLE work_logs ADD COLUMN completed INTEGER NOT NULL DEFAULT 0');
 	}
+	if (!columns.includes('legacy_duration_seconds')) {
+		db.run('ALTER TABLE work_logs ADD COLUMN legacy_duration_seconds INTEGER NOT NULL DEFAULT 0');
+	}
 }
 
 function persist(): void {
@@ -348,12 +359,20 @@ export function findProjectByName(name: string): Project | undefined {
 }
 
 export function addWorkLog(entry: NewWorkLog): WorkLog {
-	db.run(
-		'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds) VALUES (?, ?, ?, ?, NULL, NULL)',
-		[entry.projectId, entry.category, entry.description, entry.startTime]
-	);
-	const id = getLastInsertRowId();
-	persist();
+	db.run('BEGIN');
+	try {
+		db.run(
+			'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds) VALUES (?, ?, ?, ?, NULL, NULL)',
+			[entry.projectId, entry.category, entry.description, entry.startTime]
+		);
+		const id = getLastInsertRowId();
+		db.run('INSERT INTO work_log_segments (work_log_id, started_at, ended_at) VALUES (?, ?, NULL)', [id, entry.startTime]);
+		db.run('COMMIT');
+		persist();
+	} catch (error) {
+		try { db.run('ROLLBACK'); } catch { /* Ignore rollback errors. */ }
+		throw error;
+	}
 	return {
 		id,
 		projectId: entry.projectId,
@@ -395,7 +414,27 @@ export function getWorkLog(id: number): WorkLog | undefined {
 }
 
 export function finishWorkLog(id: number, endTime: string, durationSeconds: number): void {
-	db.run('UPDATE work_logs SET end_time = ?, duration_seconds = ? WHERE id = ?', [endTime, durationSeconds, id]);
+	db.run('BEGIN');
+	try {
+		db.run('UPDATE work_logs SET end_time = ?, duration_seconds = ? WHERE id = ?', [endTime, durationSeconds, id]);
+		db.run('UPDATE work_log_segments SET ended_at = ? WHERE work_log_id = ? AND ended_at IS NULL', [endTime, id]);
+		db.run('COMMIT');
+		persist();
+	} catch (error) {
+		try { db.run('ROLLBACK'); } catch { /* Ignore rollback errors. */ }
+		throw error;
+	}
+}
+
+/** Close the current active interval when a task is paused. */
+export function pauseWorkLogSegment(id: number, pausedAt: string): void {
+	db.run('UPDATE work_log_segments SET ended_at = ? WHERE work_log_id = ? AND ended_at IS NULL', [pausedAt, id]);
+	persist();
+}
+
+/** Begin a new active interval after a pause or a resume of a finished entry. */
+export function resumeWorkLogSegment(id: number, resumedAt: string): void {
+	db.run('INSERT INTO work_log_segments (work_log_id, started_at, ended_at) VALUES (?, ?, NULL)', [id, resumedAt]);
 	persist();
 }
 
@@ -410,7 +449,20 @@ export function completeWorkLog(id: number): void {
 
 /** Clears end_time/duration/completed on an already-finished row so a resumed stint can be merged back into it on stop. */
 export function reopenWorkLog(id: number): void {
-	db.run('UPDATE work_logs SET end_time = NULL, duration_seconds = NULL, completed = 0 WHERE id = ?', [id]);
+	const result = db.exec(
+		'SELECT duration_seconds, legacy_duration_seconds, (SELECT COUNT(*) FROM work_log_segments WHERE work_log_id = work_logs.id) FROM work_logs WHERE id = ?',
+		[id]
+	);
+	if (result.length === 0) {
+		throw new Error(`Work log ${id} not found`);
+	}
+	const row = result[0].values[0];
+	const hasSegments = Number(row[2]) > 0;
+	const legacyDuration = hasSegments ? Number(row[1] ?? 0) : Number(row[0] ?? 0);
+	db.run(
+		'UPDATE work_logs SET end_time = NULL, duration_seconds = NULL, legacy_duration_seconds = ?, completed = 0 WHERE id = ?',
+		[legacyDuration, id]
+	);
 	persist();
 }
 
@@ -459,8 +511,16 @@ export function updateWorkLogDuration(id: number, durationSeconds: number): Work
 		throw new Error(`Work log ${id} not found`);
 	}
 	const endTime = new Date(new Date(log.startTime).getTime() + durationSeconds * 1000).toISOString();
-	db.run('UPDATE work_logs SET end_time = ?, duration_seconds = ? WHERE id = ?', [endTime, durationSeconds, id]);
-	persist();
+	db.run('BEGIN');
+	try {
+		db.run('DELETE FROM work_log_segments WHERE work_log_id = ?', [id]);
+		db.run('UPDATE work_logs SET end_time = ?, duration_seconds = ?, legacy_duration_seconds = ? WHERE id = ?', [endTime, durationSeconds, durationSeconds, id]);
+		db.run('COMMIT');
+		persist();
+	} catch (error) {
+		try { db.run('ROLLBACK'); } catch { /* Ignore rollback errors. */ }
+		throw error;
+	}
 	return { ...log, endTime, durationSeconds };
 }
 
@@ -517,12 +577,20 @@ export function addFinishedWorkLog(entry: {
 	endTime: string;
 	durationSeconds: number;
 }): WorkLog {
-	db.run(
-		'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds) VALUES (?, ?, ?, ?, ?, ?)',
-		[entry.projectId, entry.category, entry.description, entry.startTime, entry.endTime, entry.durationSeconds]
-	);
-	const id = getLastInsertRowId();
-	persist();
+	db.run('BEGIN');
+	try {
+		db.run(
+			'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds, legacy_duration_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)',
+			[entry.projectId, entry.category, entry.description, entry.startTime, entry.endTime, entry.durationSeconds, entry.durationSeconds]
+		);
+		const id = getLastInsertRowId();
+		db.run('INSERT INTO work_log_segments (work_log_id, started_at, ended_at) VALUES (?, ?, ?)', [id, entry.startTime, entry.endTime]);
+		db.run('COMMIT');
+		persist();
+	} catch (error) {
+		try { db.run('ROLLBACK'); } catch { /* Ignore rollback errors. */ }
+		throw error;
+	}
 	return {
 		id,
 		projectId: entry.projectId,
