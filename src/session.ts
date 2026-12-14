@@ -131,9 +131,8 @@ export async function resumeWorkLog(
 	if (getSession(context)) {
 		throw new Error('A task is already active.');
 	}
-	db.reopenWorkLog(log.id);
 	const resumedAt = new Date().toISOString();
-	db.resumeWorkLogSegment(log.id, resumedAt);
+	db.reopenWorkLog(log.id, resumedAt);
 	const session: ActiveSession = {
 		workLogId: log.id,
 		projectId: log.projectId,
