@@ -131,6 +131,80 @@ suite('security & data protection (Phase 8)', () => {
 		);
 	});
 
+	test('active session journal distinguishes an initialized empty state from an old uninitialized database', async () => {
+		const dir = freshStorageDir();
+		await db.init(fakeContext(dir));
+		assert.deepStrictEqual(db.getPersistedActiveSession(), { initialized: false });
+
+		const active = {
+			workLogId: 42,
+			projectId: 7,
+			category: 'project' as const,
+			label: 'DailyDev',
+			description: 'Crash recovery',
+			startTime: '2026-01-01T09:00:00.000Z',
+			accumulatedPauseMs: 0,
+			pausedAt: null
+		};
+		db.saveActiveSession(active);
+		assert.deepStrictEqual(db.getPersistedActiveSession(), { initialized: true, session: active });
+
+		db.saveActiveSession(undefined);
+		assert.deepStrictEqual(db.getPersistedActiveSession(), { initialized: true });
+	});
+
+	test('allocates active work intervals to each calendar day across midnight and pauses', async () => {
+		const dir = freshStorageDir();
+		await db.init(fakeContext(dir));
+		const start = '2026-01-01T23:50:00.000Z';
+		const pause = '2026-01-02T00:10:00.000Z';
+		const resume = '2026-01-02T00:20:00.000Z';
+		const end = '2026-01-02T00:40:00.000Z';
+		const log = db.addWorkLog({
+			projectId: null,
+			category: 'client-support',
+			description: 'Cross-midnight test',
+			startTime: start
+		});
+		db.pauseWorkLogSegment(log.id, pause);
+		db.resumeWorkLogSegment(log.id, resume);
+		db.finishWorkLog(log.id, end, 40 * 60);
+
+		const firstDay = db.listFinishedWorkLogsBetween('2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z');
+		const secondDay = db.listFinishedWorkLogsBetween('2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z');
+		assert.strictEqual(firstDay[0]?.durationSeconds, 10 * 60, 'only the active ten minutes before midnight belong to day one');
+		assert.strictEqual(secondDay[0]?.durationSeconds, 30 * 60, 'the ten minutes after midnight plus the resumed twenty minutes belong to day two');
+		assert.strictEqual((firstDay[0]?.durationSeconds ?? 0) + (secondDay[0]?.durationSeconds ?? 0), 40 * 60);
+	});
+
+	test('a missing or mismatched encryption key never quarantines or overwrites the original database', async () => {
+		const dir = freshStorageDir();
+		const originalContext = fakeContext(dir);
+		await db.init(originalContext);
+		db.addProject('Must survive key mismatch');
+
+		const dbFilePath = path.join(dir, 'dailydev-tracker.sqlite');
+		const originalBytes = fs.readFileSync(dbFilePath);
+
+		// Simulate both the OS keychain and mirrored key being replaced by unrelated keys.
+		fs.writeFileSync(path.join(dir, '.dailydev-tracker.key'), Buffer.alloc(32, 2));
+		const wrongSecrets = createFakeSecretStorage();
+		await wrongSecrets.store('dailydev-tracker.dbEncryptionKey', Buffer.alloc(32, 1).toString('base64'));
+		const wrongContext = {
+			globalStorageUri: vscode.Uri.file(dir),
+			secrets: wrongSecrets,
+			globalState: createFakeGlobalState()
+		} as unknown as vscode.ExtensionContext;
+
+		await assert.rejects(db.init(wrongContext), db.DatabaseDecryptionError);
+		assert.deepStrictEqual(fs.readFileSync(dbFilePath), originalBytes, 'the encrypted database bytes must remain untouched');
+		assert.deepStrictEqual(
+			fs.readdirSync(dir).filter((name) => name.includes('.corrupt-')),
+			[],
+			'a key mismatch must not be treated as SQLite corruption'
+		);
+	});
+
 	test('withTimeout resolves to TIMED_OUT when the underlying promise is slower than the deadline', async () => {
 		const neverResolves = new Promise<string>(() => {
 			/* intentionally never settles, simulating a hung keychain call */

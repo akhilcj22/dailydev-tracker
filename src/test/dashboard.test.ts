@@ -131,8 +131,7 @@ suite('dashboard', () => {
 				assert.strictEqual(stateBeforeResume.active, null, 'no task should be active yet');
 				const id = findEntryId(stateBeforeResume, description);
 
-				fakePanel.send({ type: 'resumeEntry', id });
-				await new Promise((resolve) => setTimeout(resolve, 20));
+				await fakePanel.send({ type: 'resumeEntry', id });
 
 				const stateAfterResume = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
 				assert.ok(stateAfterResume.active, 'resuming should start a new active session');

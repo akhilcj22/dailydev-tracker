@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import initSqlJs = require('sql.js');
-import { NewWorkLog, Project, WorkCategory, WorkLog, WorkLogWithProjectName } from './models';
+import { ActiveSession, NewWorkLog, Project, WorkCategory, WorkLog, WorkLogWithProjectName } from './models';
 
 let sql: import('sql.js').SqlJsStatic;
 let db: import('sql.js').Database;
@@ -94,18 +94,28 @@ async function getOrCreateKey(context: vscode.ExtensionContext, storageDir: stri
 		if (existing !== TIMED_OUT) {
 			if (existing) {
 				const key = Buffer.from(existing, 'base64');
-				// Mirror it locally too: SecretStorage can report a successful store() without durably
-				// persisting it (e.g. no libsecret/keyring daemon, as on a bare WSL2 install), so a later
-				// activation could "lose" this key and otherwise have no way to recover it (see init()'s
-				// decrypt-with-recovery step).
-				writeFallbackKeyFile(storageDir, key);
+				// Do not replace a different mirrored key before decrypt() has had a chance to
+				// validate the keychain value and try the backup. The backup may be the only
+				// surviving key for the current database.
+				const backupKey = readFallbackKeyFile(storageDir);
+				if (!backupKey || backupKey.equals(key)) {
+					writeFallbackKeyFile(storageDir, key);
+				}
 				return key;
 			}
-			const key = crypto.randomBytes(32);
+			// If SecretStorage was reset but our mirrored key file survived, reuse that key.
+			// Generating a replacement here would overwrite the only copy that can decrypt
+			// the existing database.
+			const fallbackKey = readFallbackKeyFile(storageDir);
+			const key = fallbackKey ?? crypto.randomBytes(32);
 			const stored = await withTimeout(context.secrets.store(DB_KEY_SECRET_ID, key.toString('base64')), SECRET_STORAGE_TIMEOUT_MS);
 			if (stored !== TIMED_OUT) {
 				writeFallbackKeyFile(storageDir, key);
 				return key;
+			}
+			if (fallbackKey) {
+				await context.globalState.update(USE_FALLBACK_KEY_STORAGE_FLAG, true);
+				return fallbackKey;
 			}
 		}
 		await context.globalState.update(USE_FALLBACK_KEY_STORAGE_FLAG, true);
@@ -178,9 +188,35 @@ const SCHEMA = `
 		description TEXT NOT NULL,
 		start_time TEXT NOT NULL,
 		end_time TEXT,
-		duration_seconds INTEGER
+		duration_seconds INTEGER,
+		legacy_duration_seconds INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE IF NOT EXISTS work_log_segments (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		work_log_id INTEGER NOT NULL REFERENCES work_logs(id) ON DELETE CASCADE,
+		started_at TEXT NOT NULL,
+		ended_at TEXT
+	);
+	CREATE INDEX IF NOT EXISTS idx_work_log_segments_log_time ON work_log_segments(work_log_id, started_at, ended_at);
+	CREATE TABLE IF NOT EXISTS active_session_state (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		payload TEXT
 	);
 `;
+
+export class DatabaseDecryptionError extends Error {
+	constructor() {
+		super('The encrypted database could not be decrypted with the available key. The original file has been preserved.');
+		this.name = 'DatabaseDecryptionError';
+	}
+}
+
+export class DatabaseMigrationError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'DatabaseMigrationError';
+	}
+}
 
 export async function init(context: vscode.ExtensionContext): Promise<void> {
 	const storageDir = context.globalStorageUri.fsPath;
@@ -193,39 +229,79 @@ export async function init(context: vscode.ExtensionContext): Promise<void> {
 	});
 
 	const onDisk = fs.existsSync(dbFilePath) ? fs.readFileSync(dbFilePath) : undefined;
+	const isLegacyPlaintext = !!onDisk && onDisk.subarray(0, SQLITE_MAGIC.length).equals(SQLITE_MAGIC);
+	let existing: Buffer | undefined;
+
+	// Authentication failure is not proof of corruption: it can mean the OS keychain was
+	// reset, the user profile was moved, or a key was lost. Never quarantine or overwrite
+	// encrypted bytes unless decryption succeeded and SQLite itself then proves unreadable.
+	if (onDisk && !isLegacyPlaintext) {
+		try {
+			existing = decrypt(onDisk, context, storageDir);
+		} catch (error) {
+			if (error instanceof Error && error.message === 'Decryption failed') {
+				vscode.window.showErrorMessage(
+					'DailyDev Tracker could not unlock its encrypted database. Your original data file was preserved. Restore the matching encryption key or a backup before continuing.'
+				);
+				throw new DatabaseDecryptionError();
+			}
+			throw error;
+		}
+	} else if (isLegacyPlaintext) {
+		existing = onDisk;
+	}
+
 	try {
-		const isLegacyPlaintext = onDisk && onDisk.subarray(0, SQLITE_MAGIC.length).equals(SQLITE_MAGIC);
-		// A legacy plaintext file (from before encryption-at-rest) is migrated in place: load it as-is,
-		// then the unconditional persist() below re-saves it encrypted.
-		const existing = isLegacyPlaintext ? onDisk : onDisk ? decrypt(onDisk, context, storageDir) : undefined;
 		db = new sql.Database(existing);
+	} catch (error) {
+		if (!onDisk || !existing) {
+			throw error;
+		}
+		const quarantinePath = `${dbFilePath}.corrupt-${Date.now()}`;
+		fs.copyFileSync(dbFilePath, quarantinePath);
+		vscode.window.showErrorMessage(
+			`DailyDev Tracker's database could not be read by SQLite. A copy was preserved at ${quarantinePath}; a fresh database will be created.`
+		);
+		db = new sql.Database();
+	}
+
+	if (existing) {
+		try {
+			const integrity = db.exec('PRAGMA quick_check');
+			const status = integrity[0]?.values[0]?.[0];
+			if (status !== 'ok') {
+				throw new Error(`SQLite integrity check failed: ${String(status ?? 'no result')}`);
+			}
+		} catch (error) {
+			const quarantinePath = `${dbFilePath}.corrupt-${Date.now()}`;
+			fs.copyFileSync(dbFilePath, quarantinePath);
+			vscode.window.showErrorMessage(
+				`DailyDev Tracker detected SQLite corruption. A copy of the original database was preserved at ${quarantinePath}; a fresh database will be created.`
+			);
+			db = new sql.Database();
+		}
+	}
+
+	try {
 		db.run(SCHEMA);
 		migrateSchema();
 	} catch (error) {
-		// A corrupted (or unreadable — e.g. wrong/lost key) data file would otherwise crash
-		// activate() on every startup, permanently bricking the extension. Quarantine it and start
-		// fresh so tracking keeps working — losing unreadable history is better than losing the
-		// extension entirely.
-		if (onDisk) {
-			const quarantinePath = `${dbFilePath}.corrupt-${Date.now()}`;
-			fs.renameSync(dbFilePath, quarantinePath);
-			vscode.window.showErrorMessage(
-				`DailyDev Tracker's data file was unreadable and has been moved to ${quarantinePath}. Starting with a fresh database.`
-			);
-		}
-		db = new sql.Database();
-		db.run(SCHEMA);
-		migrateSchema();
+		// A migration failure is not corruption. Leave the original on-disk file untouched
+		// and fail activation so a later fixed version can retry the migration.
+		throw new DatabaseMigrationError(error instanceof Error ? error.message : String(error));
 	}
 	persist();
 }
 
-/** Adds columns introduced after the initial CREATE TABLE to databases that predate them. */
+/** Apply additive schema migrations explicitly; do not swallow unrelated SQL errors. */
 function migrateSchema(): void {
-	try {
+	const result = db.exec('PRAGMA table_info(work_logs)');
+	const columns = result[0]?.values.map((row) => String(row[1])) ?? [];
+	if (!columns.includes('completed')) {
 		db.run('ALTER TABLE work_logs ADD COLUMN completed INTEGER NOT NULL DEFAULT 0');
-	} catch {
-		// Already has the column.
+	}
+	if (!columns.includes('legacy_duration_seconds')) {
+		db.run('ALTER TABLE work_logs ADD COLUMN legacy_duration_seconds INTEGER NOT NULL DEFAULT 0');
 	}
 }
 
@@ -287,12 +363,21 @@ export function findProjectByName(name: string): Project | undefined {
 }
 
 export function addWorkLog(entry: NewWorkLog): WorkLog {
-	db.run(
-		'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds) VALUES (?, ?, ?, ?, NULL, NULL)',
-		[entry.projectId, entry.category, entry.description, entry.startTime]
-	);
-	const id = getLastInsertRowId();
-	persist();
+	let id = 0;
+	db.run('BEGIN');
+	try {
+		db.run(
+			'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds) VALUES (?, ?, ?, ?, NULL, NULL)',
+			[entry.projectId, entry.category, entry.description, entry.startTime]
+		);
+		id = getLastInsertRowId();
+		db.run('INSERT INTO work_log_segments (work_log_id, started_at, ended_at) VALUES (?, ?, NULL)', [id, entry.startTime]);
+		db.run('COMMIT');
+		persist();
+	} catch (error) {
+		try { db.run('ROLLBACK'); } catch { /* Ignore rollback errors. */ }
+		throw error;
+	}
 	return {
 		id,
 		projectId: entry.projectId,
@@ -308,6 +393,74 @@ export function addWorkLog(entry: NewWorkLog): WorkLog {
 function getLastInsertRowId(): number {
 	const result = db.exec('SELECT last_insert_rowid()');
 	return Number(result[0].values[0][0]);
+}
+
+/** Read the durable session journal. `initialized` distinguishes a deliberately cleared session from pre-journal versions. */
+export function getPersistedActiveSession(): { initialized: boolean; session?: ActiveSession } {
+	const result = db.exec('SELECT payload FROM active_session_state WHERE id = 1');
+	if (result.length === 0) {
+		return { initialized: false };
+	}
+	const payload = result[0].values[0][0];
+	return payload === null
+		? { initialized: true }
+		: { initialized: true, session: JSON.parse(String(payload)) as ActiveSession };
+}
+
+/** Persist the session journal in the same encrypted database as its work log. */
+export function saveActiveSession(session: ActiveSession | undefined): void {
+	db.run(
+		'INSERT INTO active_session_state (id, payload) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload',
+		[session ? JSON.stringify(session) : null]
+	);
+	persist();
+}
+
+export function hasOpenWorkLogSegment(id: number): boolean {
+	return db.exec('SELECT 1 FROM work_log_segments WHERE work_log_id = ? AND ended_at IS NULL LIMIT 1', [id]).length > 0;
+}
+
+export function getLastWorkLogSegmentEnd(id: number): string | undefined {
+	const result = db.exec('SELECT ended_at FROM work_log_segments WHERE work_log_id = ? AND ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 1', [id]);
+	return result.length ? String(result[0].values[0][0]) : undefined;
+}
+
+export function getOpenWorkLogSegmentStart(id: number): string | undefined {
+	const result = db.exec('SELECT started_at FROM work_log_segments WHERE work_log_id = ? AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1', [id]);
+	return result.length ? String(result[0].values[0][0]) : undefined;
+}
+
+/** Total known gaps between active segments; no pause timestamps are fabricated for legacy rows. */
+export function getWorkLogPauseDuration(id: number): number {
+	const result = db.exec('SELECT started_at, ended_at FROM work_log_segments WHERE work_log_id = ? ORDER BY started_at ASC', [id]);
+	const rows = result[0]?.values ?? [];
+	let pausedMs = 0;
+	let previousEnd: number | undefined;
+	for (const row of rows) {
+		const start = new Date(String(row[0])).getTime();
+		if (previousEnd !== undefined && start > previousEnd) {
+			pausedMs += start - previousEnd;
+		}
+		if (row[1] !== null) {
+			previousEnd = new Date(String(row[1])).getTime();
+		} else {
+			previousEnd = undefined;
+		}
+	}
+	return pausedMs;
+}
+
+export function listOpenWorkLogs(): WorkLogWithProjectName[] {
+	const result = db.exec(
+		`SELECT w.id, w.project_id, w.category, w.description, w.start_time, w.end_time, w.duration_seconds, w.completed,
+				COALESCE(p.name, 'Client Support') AS project_name
+		 FROM work_logs w LEFT JOIN projects p ON p.id = w.project_id
+		 WHERE w.end_time IS NULL ORDER BY w.start_time DESC`
+	);
+	return (result[0]?.values ?? []).map((row) => ({
+		...rowToWorkLog(row.slice(0, 8)),
+		projectName: String(row[8])
+	}));
 }
 
 function rowToWorkLog(row: (string | number | Uint8Array | null)[]): WorkLog {
@@ -334,7 +487,27 @@ export function getWorkLog(id: number): WorkLog | undefined {
 }
 
 export function finishWorkLog(id: number, endTime: string, durationSeconds: number): void {
-	db.run('UPDATE work_logs SET end_time = ?, duration_seconds = ? WHERE id = ?', [endTime, durationSeconds, id]);
+	db.run('BEGIN');
+	try {
+		db.run('UPDATE work_logs SET end_time = ?, duration_seconds = ? WHERE id = ?', [endTime, durationSeconds, id]);
+		db.run('UPDATE work_log_segments SET ended_at = ? WHERE work_log_id = ? AND ended_at IS NULL', [endTime, id]);
+		db.run('COMMIT');
+		persist();
+	} catch (error) {
+		try { db.run('ROLLBACK'); } catch { /* Ignore rollback errors. */ }
+		throw error;
+	}
+}
+
+/** Close the current active interval when a task is paused. */
+export function pauseWorkLogSegment(id: number, pausedAt: string): void {
+	db.run('UPDATE work_log_segments SET ended_at = ? WHERE work_log_id = ? AND ended_at IS NULL', [pausedAt, id]);
+	persist();
+}
+
+/** Begin a new active interval after a pause or a resume of a finished entry. */
+export function resumeWorkLogSegment(id: number, resumedAt: string): void {
+	db.run('INSERT INTO work_log_segments (work_log_id, started_at, ended_at) VALUES (?, ?, NULL)', [id, resumedAt]);
 	persist();
 }
 
@@ -348,9 +521,32 @@ export function completeWorkLog(id: number): void {
 }
 
 /** Clears end_time/duration/completed on an already-finished row so a resumed stint can be merged back into it on stop. */
-export function reopenWorkLog(id: number): void {
-	db.run('UPDATE work_logs SET end_time = NULL, duration_seconds = NULL, completed = 0 WHERE id = ?', [id]);
-	persist();
+export function reopenWorkLog(id: number, resumedAt?: string): void {
+	const result = db.exec(
+		'SELECT duration_seconds, legacy_duration_seconds, (SELECT COUNT(*) FROM work_log_segments WHERE work_log_id = work_logs.id) FROM work_logs WHERE id = ?',
+		[id]
+	);
+	if (result.length === 0) {
+		throw new Error(`Work log ${id} not found`);
+	}
+	const row = result[0].values[0];
+	const hasSegments = Number(row[2]) > 0;
+	const legacyDuration = hasSegments ? Number(row[1] ?? 0) : Number(row[0] ?? 0);
+	db.run('BEGIN');
+	try {
+		db.run(
+			'UPDATE work_logs SET end_time = NULL, duration_seconds = NULL, legacy_duration_seconds = ?, completed = 0 WHERE id = ?',
+			[legacyDuration, id]
+		);
+		if (resumedAt) {
+			db.run('INSERT INTO work_log_segments (work_log_id, started_at, ended_at) VALUES (?, ?, NULL)', [id, resumedAt]);
+		}
+		db.run('COMMIT');
+		persist();
+	} catch (error) {
+		try { db.run('ROLLBACK'); } catch { /* Ignore rollback errors. */ }
+		throw error;
+	}
 }
 
 /**
@@ -398,8 +594,16 @@ export function updateWorkLogDuration(id: number, durationSeconds: number): Work
 		throw new Error(`Work log ${id} not found`);
 	}
 	const endTime = new Date(new Date(log.startTime).getTime() + durationSeconds * 1000).toISOString();
-	db.run('UPDATE work_logs SET end_time = ?, duration_seconds = ? WHERE id = ?', [endTime, durationSeconds, id]);
-	persist();
+	db.run('BEGIN');
+	try {
+		db.run('DELETE FROM work_log_segments WHERE work_log_id = ?', [id]);
+		db.run('UPDATE work_logs SET end_time = ?, duration_seconds = ?, legacy_duration_seconds = ? WHERE id = ?', [endTime, durationSeconds, durationSeconds, id]);
+		db.run('COMMIT');
+		persist();
+	} catch (error) {
+		try { db.run('ROLLBACK'); } catch { /* Ignore rollback errors. */ }
+		throw error;
+	}
 	return { ...log, endTime, durationSeconds };
 }
 
@@ -414,22 +618,55 @@ export function updateWorkLogDescription(id: number, description: string): WorkL
 }
 
 export function listFinishedWorkLogsBetween(startIso: string, endIso: string): WorkLogWithProjectName[] {
+	const startMs = new Date(startIso).getTime();
+	const endMs = new Date(endIso).getTime();
 	const result = db.exec(
 		`SELECT w.id, w.project_id, w.category, w.description, w.start_time, w.end_time, w.duration_seconds, w.completed,
-				COALESCE(p.name, 'Client Support') AS project_name
+				COALESCE(p.name, 'Client Support') AS project_name, w.legacy_duration_seconds
 		 FROM work_logs w
 		 LEFT JOIN projects p ON p.id = w.project_id
-		 WHERE w.end_time IS NOT NULL AND w.start_time >= ? AND w.start_time < ?
+		 WHERE w.end_time IS NOT NULL AND w.start_time < ? AND w.end_time > ?
 		 ORDER BY w.start_time ASC`,
-		[startIso, endIso]
+		[endIso, startIso]
 	);
 	if (result.length === 0) {
 		return [];
 	}
-	return result[0].values.map((row) => ({
-		...rowToWorkLog(row.slice(0, 8)),
-		projectName: String(row[8])
-	}));
+
+	const entries: WorkLogWithProjectName[] = [];
+	for (const row of result[0].values) {
+		const log = rowToWorkLog(row.slice(0, 8));
+		const segments = db.exec(
+			' SELECT started_at, ended_at FROM work_log_segments WHERE work_log_id = ? AND ended_at IS NOT NULL AND started_at < ? AND ended_at > ?',
+			[log.id, endIso, startIso]
+		);
+		let trackedMs = 0;
+		for (const segment of segments[0]?.values ?? []) {
+			const segmentStart = new Date(String(segment[0])).getTime();
+			const segmentEnd = new Date(String(segment[1])).getTime();
+			trackedMs += Math.max(0, Math.min(segmentEnd, endMs) - Math.max(segmentStart, startMs));
+		}
+
+		const hasAnySegments = db.exec('SELECT 1 FROM work_log_segments WHERE work_log_id = ? LIMIT 1', [log.id]).length > 0;
+		const startsOnThisDay = log.startTime >= startIso && log.startTime < endIso;
+		if (hasAnySegments && startsOnThisDay) {
+			trackedMs += Number(row[9] ?? 0) * 1000;
+		}
+		if (!hasAnySegments && startsOnThisDay) {
+			// Legacy entries have no pause timestamps. Keep their full recorded duration on
+			// their original start date; do not invent a cross-midnight split.
+			trackedMs = (log.durationSeconds ?? 0) * 1000;
+		}
+		if (trackedMs <= 0) {
+			continue;
+		}
+		entries.push({
+			...log,
+			durationSeconds: Math.round(trackedMs / 1000),
+			projectName: String(row[8])
+		});
+	}
+	return entries;
 }
 
 export function listRecentDescriptions(projectId: number | null, limit: number): string[] {
@@ -456,12 +693,21 @@ export function addFinishedWorkLog(entry: {
 	endTime: string;
 	durationSeconds: number;
 }): WorkLog {
-	db.run(
-		'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds) VALUES (?, ?, ?, ?, ?, ?)',
-		[entry.projectId, entry.category, entry.description, entry.startTime, entry.endTime, entry.durationSeconds]
-	);
-	const id = getLastInsertRowId();
-	persist();
+	let id = 0;
+	db.run('BEGIN');
+	try {
+		db.run(
+			'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds, legacy_duration_seconds) VALUES (?, ?, ?, ?, ?, ?, 0)',
+			[entry.projectId, entry.category, entry.description, entry.startTime, entry.endTime, entry.durationSeconds]
+		);
+		id = getLastInsertRowId();
+		db.run('INSERT INTO work_log_segments (work_log_id, started_at, ended_at) VALUES (?, ?, ?)', [id, entry.startTime, entry.endTime]);
+		db.run('COMMIT');
+		persist();
+	} catch (error) {
+		try { db.run('ROLLBACK'); } catch { /* Ignore rollback errors. */ }
+		throw error;
+	}
 	return {
 		id,
 		projectId: entry.projectId,

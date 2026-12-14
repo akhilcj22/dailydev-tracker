@@ -59,7 +59,7 @@ function formatEntryTimeRange(entry: WorkLogWithProjectName): string {
 export async function activate(context: vscode.ExtensionContext) {
 	await db.init(context);
 	console.log('DailyDev Tracker is active!');
-	session.restoreOnActivate(context);
+	await session.restoreOnActivate(context);
 	reminder.activateReminders(context);
 	dashboard.activateStatusBarButton(context);
 
