@@ -31,10 +31,23 @@ function ensureStatusBarItem(): vscode.StatusBarItem {
 }
 
 export function getSession(context: vscode.ExtensionContext): ActiveSession | undefined {
-	return context.globalState.get<ActiveSession>(SESSION_KEY);
+	const persisted = db.getPersistedActiveSession();
+	if (persisted.initialized) {
+		return persisted.session;
+	}
+
+	// One-time migration for sessions saved by versions before the encrypted DB journal existed.
+	const legacy = context.globalState.get<ActiveSession>(SESSION_KEY);
+	if (legacy) {
+		db.saveActiveSession(legacy);
+	}
+	return legacy;
 }
 
 async function setSession(context: vscode.ExtensionContext, session: ActiveSession | undefined): Promise<void> {
+	// The encrypted database is the durable source of truth; globalState remains a compatibility
+	// mirror. If VS Code exits between these writes, startup can reconcile from the database.
+	db.saveActiveSession(session);
 	await context.globalState.update(SESSION_KEY, session);
 }
 
@@ -191,20 +204,66 @@ export function hasActiveSession(context: vscode.ExtensionContext): boolean {
 	return !!getSession(context);
 }
 
-export function restoreOnActivate(context: vscode.ExtensionContext): void {
-	const session = getSession(context);
-	if (!session) {
+export async function restoreOnActivate(context: vscode.ExtensionContext): Promise<void> {
+	let active = getSession(context);
+	if (!active) {
+		// Recover the narrow crash window where the work-log row reached disk but the session
+		// journal did not. The unfinished row and its interval journal are sufficient to restore
+		// the task without discarding tracked work.
+		const orphan = db.listOpenWorkLogs()[0];
+		if (orphan) {
+			const openSegmentStart = db.getOpenWorkLogSegmentStart(orphan.id);
+			const lastSegmentEnd = db.getLastWorkLogSegmentEnd(orphan.id);
+			active = {
+				workLogId: orphan.id,
+				projectId: orphan.projectId,
+				category: orphan.category,
+				label: orphan.category === 'client-support' ? '$(law) Client Support' : orphan.projectName,
+				description: orphan.description,
+				startTime: orphan.startTime,
+				accumulatedPauseMs: db.getWorkLogPauseDuration(orphan.id),
+				pausedAt: openSegmentStart ? null : (lastSegmentEnd ?? null)
+			};
+			await setSession(context, active);
+		}
+	}
+
+	if (!active) {
 		updateStatusBar(context);
 		return;
 	}
-	if (session.pausedAt) {
+
+	const workLog = db.getWorkLog(active.workLogId);
+	if (!workLog || workLog.endTime) {
+		// A stop may have reached the database just before VS Code exited, while the session
+		// journal clear did not. Never resurrect a work log that is already finished.
+		await setSession(context, undefined);
 		updateStatusBar(context);
-		vscode.window.showInformationMessage(`Resumed paused task: ${session.label} — ${session.description}`);
+		return;
+	}
+
+	// Reconcile a crash between interval persistence and session-state persistence.
+	const openSegmentStart = db.getOpenWorkLogSegmentStart(active.workLogId);
+	if (active.pausedAt && openSegmentStart) {
+		active.accumulatedPauseMs += Math.max(0, new Date(openSegmentStart).getTime() - new Date(active.pausedAt).getTime());
+		active.pausedAt = null;
+		await setSession(context, active);
+	} else if (!active.pausedAt && !openSegmentStart) {
+		const lastEnd = db.getLastWorkLogSegmentEnd(active.workLogId);
+		if (lastEnd) {
+			active.pausedAt = lastEnd;
+			await setSession(context, active);
+		}
+	}
+
+	if (active.pausedAt) {
+		updateStatusBar(context);
+		vscode.window.showInformationMessage(`Resumed paused task: ${active.label} — ${active.description}`);
 		return;
 	}
 	startTicking(context);
 	vscode.window.showInformationMessage(
-		`Resumed tracking: ${session.label} — ${session.description}`,
+		`Resumed tracking: ${active.label} — ${active.description}`,
 		'Stop Now'
 	).then((choice) => {
 		if (choice === 'Stop Now') {
