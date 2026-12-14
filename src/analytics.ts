@@ -47,7 +47,7 @@ export function calculateProductivityAnalytics(records: ProductivityRecord[]): P
 
 	const dailyTotals = [...daily.entries()]
 		.map(([date, durationSeconds]) => ({ date, durationSeconds }))
-		.sort((a, b) => a.date.localeCompare(b.date));
+		; // Input entries are already ordered by start time; preserve chronological first-seen order.
 	const mostProductiveDay = [...dailyTotals].sort((a, b) => b.durationSeconds - a.durationSeconds)[0]?.date ?? '—';
 	const topProject = [...projects.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—';
 
