@@ -40,12 +40,12 @@ export function createFakeGlobalState(): {
 }
 
 function createFakePanel(onMessageRegistered: (messageHandler: (message: Record<string, unknown>) => void) => void) {
-	let messageHandler: ((message: Record<string, unknown>) => void) | undefined;
+	let messageHandler: ((message: Record<string, unknown>) => void | Promise<void>) | undefined;
 	let capturedHtml = '';
 	return {
 		webview: {
 			postMessage: async () => true,
-			onDidReceiveMessage: (callback: (message: Record<string, unknown>) => void) => {
+			onDidReceiveMessage: (callback: (message: Record<string, unknown>) => void | Promise<void>) => {
 				messageHandler = callback;
 				onMessageRegistered(callback);
 				return { dispose() {} };
@@ -140,7 +140,7 @@ export interface FakeWebviewPanelHandle {
 	/** Messages the extension host posted back to the webview, in order. */
 	readonly posted: Record<string, unknown>[];
 	/** Simulates the webview sending a message to the extension host (e.g. a button click). */
-	send(message: Record<string, unknown>): void;
+	send(message: Record<string, unknown>): Promise<void>;
 	/**
 	 * Simulates the user closing the panel, firing the extension's real onDidDispose handler.
 	 * The test file's own `import * as dashboard from '../dashboard'` is a *different* module
@@ -197,7 +197,7 @@ export function stubGenericWebviewPanel(): FakeWebviewPanelHandle {
 
 	return {
 		posted,
-		send: (message) => messageHandler?.(message),
+		send: async (message) => { await messageHandler?.(message); },
 		closePanel: () => disposeHandler?.(),
 		restore: () => {
 			(vscode.window as unknown as { createWebviewPanel: unknown }).createWebviewPanel = original;
