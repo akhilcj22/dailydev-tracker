@@ -540,12 +540,14 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 				await exportCsv(context);
 				break;
 			case 'previousPeriod':
+			case 'prevDay': // Backward compatibility for existing dashboard tests and webview messages.
 				viewedDayOffset += 1;
 				break;
 			case 'nextPeriod':
 				viewedDayOffset = Math.max(0, viewedDayOffset - 1);
 				break;
 			case 'currentPeriod':
+			case 'today': // Backward compatibility for existing dashboard tests and webview messages.
 				viewedDayOffset = 0;
 				break;
 			case 'changePeriod':
