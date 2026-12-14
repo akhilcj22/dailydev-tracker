@@ -4,7 +4,7 @@ DailyDev Tracker is a VS Code extension for tracking what you work on during the
 
 ## What it does
 
-- **Project management** — add a short description, assign a category and tags, edit details, and archive/restore projects.
+- **Project management** — add a short description, assign a category and tags, link/open a local Git repository, edit details, and archive/restore projects.
 - **Start/Pause/Resume/Stop a timer** for whatever you're working on, against a project (or a general "Client Support" category for one-off debugging/support work).
 - **A dashboard** showing your active task with a live timer, everything you've logged today (or any earlier day), and totals per project.
 - **A daily reminder** at a time you choose, so you don't forget to log your work before leaving for the day.

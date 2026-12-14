@@ -5,7 +5,7 @@ Track daily tasks and project-wise working time directly from VS Code — start/
 ## Features
 
 - **Start/Pause/Resume/Stop/Switch** a task against a project or "Client Support" (for debugging/troubleshooting work that isn't tied to a specific project).
-- **Project management** — assign built-in or custom categories, add comma-separated tags and descriptions, edit project metadata, and archive/restore projects without deleting historical work logs.
+- **Project management** — assign built-in or custom categories, add comma-separated tags and descriptions, link a local Git repository, open the linked folder, and archive/restore projects without deleting historical work logs.
 - **Status bar timer** — click it for a quick Pause/Stop/Switch menu while a task is running.
 - **Dashboard** (`DailyDev: Show Dashboard`) — the active task with a live timer, daily/weekly/monthly reporting periods, custom date-range reports, project-wise totals, project filtering, report summary cards, inline editing, backdated/forgotten-entry entry, and calendar navigation.
 - **Copy Summary / Export CSV / Export Excel** from the dashboard — a project-grouped, timesheet-ready summary, CSV, or Excel-compatible XML workbook for the selected daily, weekly, monthly, or custom-range report.
@@ -39,6 +39,7 @@ This extension contributes the following settings (`Ctrl+,` → search "DailyDev
 
 This extension is built to hold real client/project names and task descriptions from your employer's work, so it's designed to keep that data local and protected:
 
+- **Local Git repository links.** A project may be linked to a folder containing a local `.git` directory or file. The path is stored in the encrypted local database; no remote GitHub API or network connection is used.
 - **No network calls, ever.** Nothing is sent anywhere — enforced by an ESLint rule that fails the build if `http`/`https`/`net`/`dgram`/`tls`/`fetch` is ever imported.
 - **Encrypted at rest.** The SQLite data file is encrypted with AES-256-GCM. The key is generated once and stored in your OS's secure credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service) via VS Code's `SecretStorage` API — not in the file itself.
   - If no OS keychain is available (e.g. a Linux/WSL setup without a secret-service daemon), the key falls back to a local file restricted to your user account, so the extension still works without hanging on startup. Either way, the data file itself is always encrypted.

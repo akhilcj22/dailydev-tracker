@@ -78,13 +78,15 @@ suite('db', () => {
 		assert.strictEqual(project.category, 'Development');
 		assert.deepStrictEqual(project.tags, ['Python', 'Frappe']);
 		assert.strictEqual(project.description, '');
+		assert.strictEqual(project.repositoryPath, '');
 
-		db.updateProjectDetails(project.id, 'Research', ['AI', 'TypeScript', 'AI'], 'Researching local AI tooling');
+		db.updateProjectDetails(project.id, 'Research', ['AI', 'TypeScript', 'AI'], 'Researching local AI tooling', '/workspace/research-tool');
 		const updated = db.listProjects().find((item) => item.id === project.id);
 		assert.ok(updated);
 		assert.strictEqual(updated!.category, 'Research');
 		assert.deepStrictEqual(updated!.tags, ['AI', 'TypeScript']);
 		assert.strictEqual(updated!.description, 'Researching local AI tooling');
+		assert.strictEqual(updated!.repositoryPath, '/workspace/research-tool');
 
 		db.setProjectArchived(project.id, true);
 		assert.strictEqual(db.listProjects().some((item) => item.id === project.id), false);

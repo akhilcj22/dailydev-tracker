@@ -2,6 +2,7 @@ export interface Project {
 	id: number;
 	name: string;
 	description: string;
+	repositoryPath: string;
 	category: string;
 	tags: string[];
 	createdAt: string;

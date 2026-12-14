@@ -112,7 +112,25 @@ export async function activate(context: vscode.ExtensionContext) {
 			if (description === undefined) {
 				return undefined;
 			}
-			return { category, tags, description: description.trim() };
+			const repository = await vscode.window.showOpenDialog({
+				canSelectFiles: false,
+				canSelectFolders: true,
+				canSelectMany: false,
+				openLabel: 'Link Local Repository',
+				title: 'Select a local Git repository (optional)'
+			});
+			let repositoryPath = project?.repositoryPath ?? '';
+			if (repository?.[0]) {
+				const gitDirectory = vscode.Uri.joinPath(repository[0], '.git');
+				try {
+					await vscode.workspace.fs.stat(gitDirectory);
+				} catch {
+					vscode.window.showErrorMessage('The selected folder is not a Git repository (.git was not found).');
+					return undefined;
+				}
+				repositoryPath = repository[0].fsPath;
+			}
+			return { category, tags, description: description.trim(), repositoryPath };
 		};
 
 		const action = await vscode.window.showQuickPick(
@@ -132,7 +150,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			if (!details) {
 				return;
 			}
-			db.addProject(name, details.category, details.tags, details.description);
+			db.addProject(name, details.category, details.tags, details.description, details.repositoryPath);
 			vscode.window.showInformationMessage(`Project "${name}" added.`);
 			return;
 		}
@@ -154,19 +172,23 @@ export async function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 		const project = picked.project;
-		const choices = project.archived
-			? [{ label: '$(edit) Edit category and tags' }, { label: '$(refresh) Restore project' }]
-			: [{ label: '$(edit) Edit category and tags' }, { label: '$(archive) Archive project' }];
+		const choices = [
+			{ label: '$(edit) Edit project details' },
+			...(project.repositoryPath ? [{ label: '$(folder-opened) Open linked repository' }] : []),
+			{ label: project.archived ? '$(refresh) Restore project' : '$(archive) Archive project' }
+		];
 		const selected = await vscode.window.showQuickPick(choices, { placeHolder: project.name });
 		if (!selected) {
 			return;
 		}
-		if (selected.label.includes('Edit')) {
+		if (selected.label.includes('Open linked repository')) {
+			await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(project.repositoryPath), false);
+		} else if (selected.label.includes('Edit')) {
 			const details = await chooseDetails(project);
 			if (!details) {
 				return;
 			}
-			db.updateProjectDetails(project.id, details.category, details.tags, details.description);
+			db.updateProjectDetails(project.id, details.category, details.tags, details.description, details.repositoryPath);
 			vscode.window.showInformationMessage(`Updated "${project.name}".`);
 		} else {
 			const archived = !project.archived;
