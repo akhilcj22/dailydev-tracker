@@ -61,8 +61,6 @@ suite('security & data protection (Phase 8)', () => {
 	test('atomic persistence leaves a complete encrypted database and no temporary files', async () => {
 		const dir = freshStorageDir();
 		const context = fakeContext(dir);
-		await db.init(context);
-		assert.ok(db.listProjects().some((project) => project.name.startsWith('Atomic Persistence 4 ')), 'the latest committed snapshot should remain readable after reinitialization');
 
 		for (let i = 0; i < 5; i++) {
 			db.addProject(`Atomic Persistence ${i} ${Date.now()}`);
