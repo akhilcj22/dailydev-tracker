@@ -131,6 +131,28 @@ suite('security & data protection (Phase 8)', () => {
 		);
 	});
 
+	test('active session journal distinguishes an initialized empty state from an old uninitialized database', async () => {
+		const dir = freshStorageDir();
+		await db.init(fakeContext(dir));
+		assert.deepStrictEqual(db.getPersistedActiveSession(), { initialized: false });
+
+		const active = {
+			workLogId: 42,
+			projectId: 7,
+			category: 'project' as const,
+			label: 'DailyDev',
+			description: 'Crash recovery',
+			startTime: '2026-01-01T09:00:00.000Z',
+			accumulatedPauseMs: 0,
+			pausedAt: null
+		};
+		db.saveActiveSession(active);
+		assert.deepStrictEqual(db.getPersistedActiveSession(), { initialized: true, session: active });
+
+		db.saveActiveSession(undefined);
+		assert.deepStrictEqual(db.getPersistedActiveSession(), { initialized: true });
+	});
+
 	test('allocates active work intervals to each calendar day across midnight and pauses', async () => {
 		const dir = freshStorageDir();
 		await db.init(fakeContext(dir));
