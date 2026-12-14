@@ -116,6 +116,10 @@ suite('dashboard', () => {
 			assert.strictEqual(filteredState.selectedProject, projectName, 'the dashboard should remember the selected project filter');
 		assert.ok(filteredState.entries.every((entry) => entry.projectCategory === 'Other'), 'legacy/default projects should be categorized as Other');
 			assert.ok(filteredState.entries.every((entry) => entry.projectName === projectName), 'project filtering should only show matching entries');
+			fakePanel.send({ type: 'filterCategory', category: 'Other' });
+			const categoryFilteredState = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
+			assert.strictEqual(categoryFilteredState.selectedCategory, 'Other');
+			assert.ok(categoryFilteredState.entries.every((entry) => entry.projectCategory === 'Other'), 'category filtering should only show matching entries');
 			assert.strictEqual(filteredState.entryCount, filteredState.entries.length, 'the entry summary should reflect filtered rows');
 
 			// The now-finished entry should also render without throwing.
