@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as fs from 'fs';
 import * as crypto from 'crypto';
 import * as db from './db';
 import * as session from './session';
@@ -108,6 +109,78 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 
 function postState(context: vscode.ExtensionContext): void {
 	panel?.webview.postMessage({ type: 'state', state: buildState(context) });
+}
+
+function buildSummary(state: DashboardState): string {
+	const projectLines = state.totals.length
+		? state.totals.map((total) => `- ${total.projectName}: ${total.totalLabel}`).join('\\n')
+		: '- No recorded work';
+	const entryLines = state.entries.map((entry) =>
+		`- ${entry.projectName} | ${entry.description} | ${entry.startLabel}–${entry.endLabel} | ${entry.durationLabel}`
+	).join('\\n');
+
+	return [
+		`DailyDev Tracker — ${state.dateLabel}`,
+		'',
+		'Project totals:',
+		projectLines,
+		`Total: ${state.grandTotalLabel}`,
+		'',
+		'Work entries:',
+		entryLines || '- No entries'
+	].join('\\n');
+}
+
+function csvCell(value: string | number): string {
+	const text = String(value);
+	return /[",\\r\\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+async function copySummary(context: vscode.ExtensionContext): Promise<void> {
+	await vscode.env.clipboard.writeText(buildSummary(buildState(context)));
+	vscode.window.showInformationMessage('Daily summary copied to clipboard.');
+}
+
+async function exportCsv(context: vscode.ExtensionContext): Promise<void> {
+	const state = buildState(context);
+	const choice = await vscode.window.showWarningMessage(
+		'CSV files are plain text and are not encrypted like your local DailyDev database. Continue only if you are comfortable storing this work information in the selected location.',
+		{ modal: true },
+		'Export CSV'
+	);
+	if (choice !== 'Export CSV') {
+		return;
+	}
+
+	const datePart = state.dateLabel.replace(/^Today — /, '').replace(/[^A-Za-z0-9-]+/g, '-');
+	const uri = await vscode.window.showSaveDialog({
+		saveLabel: 'Export DailyDev CSV',
+		filters: { 'CSV files': ['csv'] },
+		defaultUri: vscode.Uri.file(`DailyDev-${datePart}.csv`)
+	});
+	if (!uri) {
+		return;
+	}
+
+	const rows = [
+		['Project', 'Task', 'Start', 'End', 'Duration', 'Duration Seconds'],
+		...state.entries.map((entry) => [
+			entry.projectName,
+			entry.description,
+			entry.startLabel,
+			entry.endLabel,
+			entry.durationLabel,
+			entry.durationSeconds
+		])
+	];
+	const csv = '\\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\\r\\n') + '\\r\\n';
+	await fs.promises.writeFile(uri.fsPath, csv, { encoding: 'utf8', flag: 'wx' }).catch(async (error: NodeJS.ErrnoException) => {
+		if (error.code !== 'EEXIST') {
+			throw error;
+		}
+		await fs.promises.writeFile(uri.fsPath, csv, { encoding: 'utf8' });
+	});
+	vscode.window.showInformationMessage('DailyDev CSV exported successfully.');
 }
 
 function startTicking(context: vscode.ExtensionContext): void {
@@ -245,6 +318,8 @@ function getHtml(): string {
 			<button id="prevDayBtn" class="secondary">◀ Prev day</button>
 			<button id="todayBtn" class="secondary">Today</button>
 			<button id="addEntryBtn">+ Add forgotten entry</button>
+			<button id="copySummaryBtn" class="secondary">Copy Summary</button>
+			<button id="exportCsvBtn" class="secondary">Export CSV</button>
 		</div>
 	</div>
 
@@ -276,6 +351,8 @@ function getHtml(): string {
 	document.getElementById('addEntryBtn').addEventListener('click', () => send('addEntry'));
 	document.getElementById('prevDayBtn').addEventListener('click', () => send('prevDay'));
 	document.getElementById('todayBtn').addEventListener('click', () => send('today'));
+	document.getElementById('copySummaryBtn').addEventListener('click', () => send('copySummary'));
+	document.getElementById('exportCsvBtn').addEventListener('click', () => send('exportCsv'));
 
 	function renderActive(active, isToday) {
 		const card = document.getElementById('activeCard');
@@ -421,6 +498,12 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 				break;
 			case 'addEntry':
 				await addMissingEntry();
+				break;
+			case 'copySummary':
+				await copySummary(context);
+				break;
+			case 'exportCsv':
+				await exportCsv(context);
 				break;
 			case 'prevDay':
 				viewedDayOffset += 1;
