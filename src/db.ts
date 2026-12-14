@@ -611,13 +611,14 @@ export function addFinishedWorkLog(entry: {
 	endTime: string;
 	durationSeconds: number;
 }): WorkLog {
+	let id = 0;
 	db.run('BEGIN');
 	try {
 		db.run(
 			'INSERT INTO work_logs (project_id, category, description, start_time, end_time, duration_seconds, legacy_duration_seconds) VALUES (?, ?, ?, ?, ?, ?, 0)',
 			[entry.projectId, entry.category, entry.description, entry.startTime, entry.endTime, entry.durationSeconds]
 		);
-		const id = getLastInsertRowId();
+		id = getLastInsertRowId();
 		db.run('INSERT INTO work_log_segments (work_log_id, started_at, ended_at) VALUES (?, ?, ?)', [id, entry.startTime, entry.endTime]);
 		db.run('COMMIT');
 		persist();
