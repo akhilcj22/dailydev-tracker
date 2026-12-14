@@ -303,6 +303,9 @@ function migrateSchema(): void {
 	if (!projectColumns.includes('tags_json')) {
 		db.run("ALTER TABLE projects ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]'");
 	}
+	if (!projectColumns.includes('project_description')) {
+		db.run("ALTER TABLE projects ADD COLUMN project_description TEXT NOT NULL DEFAULT ''");
+	}
 	const result = db.exec('PRAGMA table_info(work_logs)');
 	const columns = result[0]?.values.map((row) => String(row[1])) ?? [];
 	if (!columns.includes('completed')) {
@@ -342,26 +345,28 @@ function persist(): void {
 	}
 }
 
-export function addProject(name: string, category = 'Other', tags: string[] = []): Project {
+export function addProject(name: string, category = 'Other', tags: string[] = [], description = ''): Project {
 	const createdAt = new Date().toISOString();
 	const normalizedTags = normalizeProjectTags(tags);
+	const normalizedDescription = description.trim();
 	db.run(
-		'INSERT INTO projects (name, created_at, archived, project_category, tags_json) VALUES (?, ?, 0, ?, ?)',
-		[name, createdAt, category.trim() || 'Other', JSON.stringify(normalizedTags)]
+		'INSERT INTO projects (name, created_at, archived, project_category, tags_json, project_description) VALUES (?, ?, 0, ?, ?, ?)',
+		[name, createdAt, category.trim() || 'Other', JSON.stringify(normalizedTags), normalizedDescription]
 	);
 	const id = getLastInsertRowId();
 	persist();
-	return { id, name, category: category.trim() || 'Other', tags: normalizedTags, createdAt, archived: false };
+	return { id, name, description: normalizedDescription, category: category.trim() || 'Other', tags: normalizedTags, createdAt, archived: false };
 }
 
 function normalizeProjectTags(tags: string[]): string[] {
 	return [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))];
 }
 
-export function updateProjectDetails(id: number, category: string, tags: string[]): void {
-	db.run('UPDATE projects SET project_category = ?, tags_json = ? WHERE id = ?', [
+export function updateProjectDetails(id: number, category: string, tags: string[], description = ''): void {
+	db.run('UPDATE projects SET project_category = ?, tags_json = ?, project_description = ? WHERE id = ?', [
 		category.trim() || 'Other',
 		JSON.stringify(normalizeProjectTags(tags)),
+		description.trim(),
 		id
 	]);
 	persist();
@@ -375,8 +380,8 @@ export function setProjectArchived(id: number, archived: boolean): void {
 export function listProjects(includeArchived = false): Project[] {
 	const result = db.exec(
 		includeArchived
-			? 'SELECT id, name, project_category, tags_json, created_at, archived FROM projects ORDER BY name COLLATE NOCASE'
-			: 'SELECT id, name, project_category, tags_json, created_at, archived FROM projects WHERE archived = 0 ORDER BY name COLLATE NOCASE'
+			? 'SELECT id, name, project_description, project_category, tags_json, created_at, archived FROM projects ORDER BY name COLLATE NOCASE'
+			: 'SELECT id, name, project_description, project_category, tags_json, created_at, archived FROM projects WHERE archived = 0 ORDER BY name COLLATE NOCASE'
 	);
 	if (result.length === 0) {
 		return [];
@@ -384,7 +389,7 @@ export function listProjects(includeArchived = false): Project[] {
 	return result[0].values.map((row) => {
 		let tags: string[] = [];
 		try {
-			const parsed: unknown = JSON.parse(String(row[3] ?? '[]'));
+			const parsed: unknown = JSON.parse(String(row[4] ?? '[]'));
 			if (Array.isArray(parsed)) {
 				tags = parsed.filter((tag): tag is string => typeof tag === 'string');
 			}
@@ -394,10 +399,11 @@ export function listProjects(includeArchived = false): Project[] {
 		return {
 			id: Number(row[0]),
 			name: String(row[1]),
-			category: String(row[2] ?? 'Other'),
+			description: String(row[2] ?? ''),
+			category: String(row[3] ?? 'Other'),
 			tags,
-			createdAt: String(row[4]),
-			archived: Number(row[5]) === 1
+			createdAt: String(row[5]),
+			archived: Number(row[6]) === 1
 		};
 	});
 }

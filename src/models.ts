@@ -1,6 +1,7 @@
 export interface Project {
 	id: number;
 	name: string;
+	description: string;
 	category: string;
 	tags: string[];
 	createdAt: string;
