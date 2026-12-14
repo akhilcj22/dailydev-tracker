@@ -525,7 +525,8 @@ function getHtml(): string {
 			const state = message.state;
 			document.getElementById('dateLabel').textContent = state.dateLabel;
 			document.getElementById('todayBtn').disabled = state.isToday;
-			document.getElementById('nextPeriodBtn').disabled = state.isToday;
+			document.getElementById('nextPeriodBtn').disabled = state.isToday || state.period === 'custom';
+			document.getElementById('prevDayBtn').disabled = state.period === 'custom';
 			document.getElementById('periodSelect').value = state.period;
 			document.getElementById('customRange').hidden = state.period !== 'custom';
 			document.getElementById('startDate').value = state.customStartDate;
@@ -630,6 +631,12 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 				if (message.period === 'day' || message.period === 'week' || message.period === 'month' || message.period === 'custom') {
 					viewedPeriod = message.period;
 					viewedDayOffset = 0;
+					if (message.period === 'custom' && !customStartDate) {
+						const cal = toIstCalendar(new Date());
+						const today = [cal.getUTCFullYear(), String(cal.getUTCMonth() + 1).padStart(2, '0'), String(cal.getUTCDate()).padStart(2, '0')].join('-');
+						customStartDate = today;
+						customEndDate = today;
+					}
 				}
 				break;
 			case 'applyCustomRange':
