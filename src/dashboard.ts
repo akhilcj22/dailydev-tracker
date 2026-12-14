@@ -449,7 +449,8 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 	viewedDayOffset = 0;
 	panel = vscode.window.createWebviewPanel('dailydevDashboard', 'DailyDev Tracker', vscode.ViewColumn.One, {
 		enableScripts: true,
-		retainContextWhenHidden: true
+		retainContextWhenHidden: true,
+		localResourceRoots: []
 	});
 	panel.webview.html = getHtml();
 
@@ -488,13 +489,13 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 				await vscode.commands.executeCommand('dailydev-tracker.switchTask');
 				break;
 			case 'editEntry':
-				if (message.id !== undefined) {
-					await editEntry(message.id);
+				if (Number.isSafeInteger(message.id) && message.id! > 0) {
+					await editEntry(message.id!);
 				}
 				break;
 			case 'resumeEntry':
-				if (message.id !== undefined) {
-					await resumeEntry(context, message.id);
+				if (Number.isSafeInteger(message.id) && message.id! > 0) {
+					await resumeEntry(context, message.id!);
 				}
 				break;
 			case 'addEntry':
