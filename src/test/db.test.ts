@@ -94,6 +94,19 @@ suite('db', () => {
 		assert.strictEqual(db.listProjects().find((item) => item.id === project.id)?.archived, false);
 	});
 
+	test('listDailyTrackedTimeBetween filters by project category', async () => {
+		await freshDb();
+		const development = db.addProject('Development project', 'Development');
+		const learning = db.addProject('Learning project', 'Learning');
+		const start = '2026-01-05T04:00:00.000Z';
+		const end = '2026-01-05T05:00:00.000Z';
+		for (const project of [development, learning]) {
+			db.addFinishedWorkLog({ projectId: project.id, category: 'project', description: project.name, startTime: start, endTime: end, durationSeconds: 3600 });
+		}
+		const totals = db.listDailyTrackedTimeBetween('2026-01-04T18:30:00.000Z', '2026-01-05T18:30:00.000Z', '', 'Development');
+		assert.deepStrictEqual(totals, [{ date: '2026-01-05', durationSeconds: 3600 }]);
+	});
+
 	test('listDailyTrackedTimeBetween splits a cross-midnight session by IST day', async () => {
 		await freshDb();
 		const project = db.addProject(`Midnight Test ${Date.now()}`);

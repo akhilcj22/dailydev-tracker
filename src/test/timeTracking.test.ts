@@ -279,13 +279,16 @@ suite('time tracking', () => {
 					customStartDate: '',
 					customEndDate: '',
 					selectedProject: '',
+					selectedCategory: '',
 					projectOptions: [projectName],
+					categoryOptions: ['Other'],
 					entryCount: 1,
 					projectCount: 1,
 					active: null,
 					entries: [{
 						id: 1,
 						projectName,
+						projectCategory: 'Other',
 						description: 'Fix, "quoted" task',
 						startDateLabel: 'Monday, 1 Jan 2026',
 						startLabel: '9:00 AM',
@@ -315,7 +318,7 @@ suite('time tracking', () => {
 				assert.strictEqual(csvText.charCodeAt(0), 0xFEFF, 'CSV should include a UTF-8 BOM');
 				assert.ok(csvText.includes('"Fix, ""quoted"" task"'), 'CSV should escape commas and embedded quotes');
 				assert.ok(csvText.includes('\r\n'), 'CSV should use CRLF line endings');
-				assert.ok(csvText.includes('Started,Project,Task'), 'CSV should include the entry date column');
+				assert.ok(csvText.includes('Started,Project,Category,Task'), 'CSV should include the entry date column');
 
 				warningChoice = undefined;
 				const callsBeforeCancel = saveDialogCalls;

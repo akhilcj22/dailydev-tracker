@@ -724,18 +724,20 @@ export function listFinishedWorkLogsBetween(startIso: string, endIso: string): W
  * Aggregate actual tracked intervals by IST calendar day for dashboard analytics.
  * Paused time is excluded; legacy rows without segment history remain on their start date.
  */
-export function listDailyTrackedTimeBetween(startIso: string, endIso: string, projectName = ''): Array<{ date: string; durationSeconds: number }> {
+export function listDailyTrackedTimeBetween(startIso: string, endIso: string, projectName = '', projectCategory = ''): Array<{ date: string; durationSeconds: number }> {
 	const startMs = new Date(startIso).getTime();
 	const endMs = new Date(endIso).getTime();
 	const logs = db.exec(
 		`SELECT w.id, w.start_time, w.duration_seconds, w.legacy_duration_seconds,
-				COALESCE(p.name, 'Client Support') AS project_name
+				COALESCE(p.name, 'Client Support') AS project_name,
+				COALESCE(p.project_category, 'Client Support') AS project_category
 		 FROM work_logs w
 		 LEFT JOIN projects p ON p.id = w.project_id
 		 WHERE w.end_time IS NOT NULL AND w.start_time < ? AND w.end_time > ?
 			AND (? = '' OR COALESCE(p.name, 'Client Support') = ?)
+			AND (? = '' OR COALESCE(p.project_category, 'Client Support') = ?)
 		 ORDER BY w.start_time ASC`,
-		[endIso, startIso, projectName, projectName]
+		[endIso, startIso, projectName, projectName, projectCategory, projectCategory]
 	);
 	const totalsMs = new Map<string, number>();
 	for (const row of logs[0]?.values ?? []) {
