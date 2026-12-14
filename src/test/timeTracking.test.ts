@@ -285,7 +285,7 @@ suite('time tracking', () => {
 				const csvText = csv.toString('utf8');
 				assert.strictEqual(csvText.charCodeAt(0), 0xFEFF, 'CSV should include a UTF-8 BOM');
 				assert.ok(csvText.includes('"Fix, ""quoted"" task"'), 'CSV should escape commas and embedded quotes');
-				assert.ok(csvText.includes('\\r\\n'), 'CSV should use CRLF line endings');
+				assert.ok(csvText.includes('\r\n'), 'CSV should use CRLF line endings');
 
 				warningChoice = undefined;
 				const callsBeforeCancel = saveDialogCalls;
