@@ -121,7 +121,7 @@ export function showModalInput(options: ModalInputOptions): Promise<string | und
 			'dailydevModalInput',
 			options.title,
 			vscode.ViewColumn.Active,
-			{ enableScripts: true, retainContextWhenHidden: false }
+			{ enableScripts: true, retainContextWhenHidden: false, localResourceRoots: [] }
 		);
 
 		let resolved = false;
