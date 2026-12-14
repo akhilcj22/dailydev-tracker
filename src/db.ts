@@ -385,7 +385,7 @@ export function listProjects(includeArchived = false): Project[] {
 	const result = db.exec(
 		includeArchived
 			? 'SELECT id, name, project_description, repository_path, project_category, tags_json, created_at, archived FROM projects ORDER BY name COLLATE NOCASE'
-			: 'SELECT id, name, project_description, project_category, tags_json, created_at, archived FROM projects WHERE archived = 0 ORDER BY name COLLATE NOCASE'
+			: 'SELECT id, name, project_description, repository_path, project_category, tags_json, created_at, archived FROM projects WHERE archived = 0 ORDER BY name COLLATE NOCASE'
 	);
 	if (result.length === 0) {
 		return [];
