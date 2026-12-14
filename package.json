@@ -9,7 +9,7 @@
     "url": "https://github.com/akhilcj22/dailydev-tracker.git"
   },
   "engines": {
-    "vscode": "^1.140.0"
+    "vscode": "^1.150.0"
   },
   "categories": [
     "Other"
