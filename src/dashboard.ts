@@ -111,7 +111,7 @@ function postState(context: vscode.ExtensionContext): void {
 	panel?.webview.postMessage({ type: 'state', state: buildState(context) });
 }
 
-function buildSummary(state: DashboardState): string {
+export function buildSummary(state: DashboardState): string {
 	const projectLines = state.totals.length
 		? state.totals.map((total) => `- ${total.projectName}: ${total.totalLabel}`).join('\n')
 		: '- No recorded work';
