@@ -131,6 +131,34 @@ suite('security & data protection (Phase 8)', () => {
 		);
 	});
 
+	test('a missing or mismatched encryption key never quarantines or overwrites the original database', async () => {
+		const dir = freshStorageDir();
+		const originalContext = fakeContext(dir);
+		await db.init(originalContext);
+		db.addProject('Must survive key mismatch');
+
+		const dbFilePath = path.join(dir, 'dailydev-tracker.sqlite');
+		const originalBytes = fs.readFileSync(dbFilePath);
+
+		// Simulate both the OS keychain and mirrored key being replaced by unrelated keys.
+		fs.writeFileSync(path.join(dir, '.dailydev-tracker.key'), Buffer.alloc(32, 2));
+		const wrongSecrets = createFakeSecretStorage();
+		await wrongSecrets.store('dailydev-tracker.dbEncryptionKey', Buffer.alloc(32, 1).toString('base64'));
+		const wrongContext = {
+			globalStorageUri: vscode.Uri.file(dir),
+			secrets: wrongSecrets,
+			globalState: createFakeGlobalState()
+		} as unknown as vscode.ExtensionContext;
+
+		await assert.rejects(db.init(wrongContext), db.DatabaseDecryptionError);
+		assert.deepStrictEqual(fs.readFileSync(dbFilePath), originalBytes, 'the encrypted database bytes must remain untouched');
+		assert.deepStrictEqual(
+			fs.readdirSync(dir).filter((name) => name.includes('.corrupt-')),
+			[],
+			'a key mismatch must not be treated as SQLite corruption'
+		);
+	});
+
 	test('withTimeout resolves to TIMED_OUT when the underlying promise is slower than the deadline', async () => {
 		const neverResolves = new Promise<string>(() => {
 			/* intentionally never settles, simulating a hung keychain call */
