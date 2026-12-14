@@ -13,8 +13,10 @@ let tickInterval: ReturnType<typeof setInterval> | undefined;
 let statusBarButton: vscode.StatusBarItem | undefined;
 /** Period offset from the current period; 0 = current period. Resets when the panel is reopened. */
 let viewedDayOffset = 0;
-type ReportPeriod = 'day' | 'week' | 'month';
+type ReportPeriod = 'day' | 'week' | 'month' | 'custom';
 let viewedPeriod: ReportPeriod = 'day';
+let customStartDate = '';
+let customEndDate = '';
 
 export function activateStatusBarButton(context: vscode.ExtensionContext): void {
 	statusBarButton = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99);
@@ -49,6 +51,8 @@ interface ActiveInfo {
 
 export interface DashboardState {
 	period: ReportPeriod;
+	customStartDate: string;
+	customEndDate: string;
 	active: ActiveInfo | null;
 	entries: DashboardEntry[];
 	totals: ProjectTotal[];
@@ -57,38 +61,45 @@ export interface DashboardState {
 	isToday: boolean;
 }
 
-function getPeriodBounds(offset: number, period: ReportPeriod): { startIso: string; endIso: string; periodStart: Date; dateLabel: string } {
+function parseDateInput(value: string): Date | undefined {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) { return undefined; }
+	const [year, month, day] = value.split('-').map(Number);
+	const date = new Date(Date.UTC(year, month - 1, day));
+	if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) { return undefined; }
+	return fromIstComponents(year, month - 1, day, 0, 0, 0);
+}
+
+function getPeriodBounds(offset: number, period: ReportPeriod, startDate: string, endDate: string): { startIso: string; endIso: string; dateLabel: string } {
+	if (period === 'custom') {
+		const start = parseDateInput(startDate);
+		const endDay = parseDateInput(endDate);
+		if (!start || !endDay || start.getTime() > endDay.getTime()) { throw new Error('Choose a valid custom date range.'); }
+		const end = new Date(endDay.getTime() + 24 * 60 * 60 * 1000);
+		return { startIso: start.toISOString(), endIso: end.toISOString(), dateLabel: 'Custom: ' + formatIstDateLong(start) + ' – ' + formatIstDateLong(endDay) };
+	}
 	const cal = toIstCalendar(new Date());
 	let year = cal.getUTCFullYear();
 	let month = cal.getUTCMonth();
 	let day = cal.getUTCDate();
-	if (period === 'day') {
-		day -= offset;
-	} else if (period === 'week') {
+	if (period === 'day') { day -= offset; }
+	else if (period === 'week') {
 		const weekday = new Date(Date.UTC(year, month, day)).getUTCDay();
 		day -= (weekday + 6) % 7;
 		day -= offset * 7;
-	} else {
-		month -= offset;
-		day = 1;
-	}
+	} else { month -= offset; day = 1; }
 	const start = fromIstComponents(year, month, day, 0, 0, 0);
-	const end = period === 'day'
-		? fromIstComponents(year, month, day + 1, 0, 0, 0)
-		: period === 'week'
-			? fromIstComponents(year, month, day + 7, 0, 0, 0)
-			: fromIstComponents(year, month + 1, 1, 0, 0, 0);
+	const end = period === 'day' ? fromIstComponents(year, month, day + 1, 0, 0, 0)
+		: period === 'week' ? fromIstComponents(year, month, day + 7, 0, 0, 0)
+		: fromIstComponents(year, month + 1, 1, 0, 0, 0);
 	const startLabel = formatIstDateLong(start);
 	const endLabel = formatIstDateLong(new Date(end.getTime() - 1));
-	const dateLabel = period === 'day'
-		? (offset === 0 ? `Today — ${startLabel}` : startLabel)
-		: `${period === 'week' ? 'Week' : 'Month'}: ${startLabel} – ${endLabel}`;
-	return { startIso: start.toISOString(), endIso: end.toISOString(), periodStart: start, dateLabel };
+	const dateLabel = period === 'day' ? (offset === 0 ? 'Today — ' + startLabel : startLabel)
+		: (period === 'week' ? 'Week: ' : 'Month: ') + startLabel + ' – ' + endLabel;
+	return { startIso: start.toISOString(), endIso: end.toISOString(), dateLabel };
 }
-
 function buildState(context: vscode.ExtensionContext): DashboardState {
-	const isToday = viewedDayOffset === 0;
-	const isCurrentPeriod = isToday;
+	const isCurrentPeriod = viewedPeriod !== 'custom' && viewedDayOffset === 0;
+	const isToday = viewedPeriod === 'day' && viewedDayOffset === 0;
 
 	const activeSession = isCurrentPeriod ? session.getSession(context) : undefined;
 	const active: ActiveInfo | null = activeSession
@@ -100,7 +111,7 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 			}
 		: null;
 
-	const { startIso, endIso, dateLabel } = getPeriodBounds(viewedDayOffset, viewedPeriod);
+	const { startIso, endIso, dateLabel } = getPeriodBounds(viewedDayOffset, viewedPeriod, customStartDate, customEndDate);
 	const logs = db.listFinishedWorkLogsBetween(startIso, endIso);
 
 	const entries: DashboardEntry[] = logs.map((log) => ({
@@ -396,7 +407,8 @@ function getHtml(): string {
 	<div class="section-header">
 		<h2 id="dateLabel"></h2>
 		<div class="toolbar">
-			<select id="periodSelect" aria-label="Report period" class="secondary"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select>
+			<select id="periodSelect" aria-label="Report period" class="secondary"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="custom">Custom range</option></select>
+			<span id="customRange" class="toolbar" hidden><label for="startDate">From</label><input id="startDate" type="date" aria-label="Start date"><label for="endDate">To</label><input id="endDate" type="date" aria-label="End date"><button id="applyRangeBtn" class="secondary">Apply</button></span>
 			<button id="prevDayBtn" class="secondary">◀ Previous</button>
 			<button id="todayBtn" class="secondary">Current</button>
 			<button id="nextPeriodBtn" class="secondary">Next ▶</button>
@@ -437,6 +449,7 @@ function getHtml(): string {
 	document.getElementById('todayBtn').addEventListener('click', () => send('currentPeriod'));
 	document.getElementById('nextPeriodBtn').addEventListener('click', () => send('nextPeriod'));
 	document.getElementById('periodSelect').addEventListener('change', (event) => send('changePeriod', { period: event.target.value }));
+	document.getElementById('applyRangeBtn').addEventListener('click', () => send('applyCustomRange', { startDate: document.getElementById('startDate').value, endDate: document.getElementById('endDate').value }));
 	document.getElementById('copySummaryBtn').addEventListener('click', () => send('copySummary'));
 	document.getElementById('exportCsvBtn').addEventListener('click', () => send('exportCsv'));
 	document.getElementById('exportExcelBtn').addEventListener('click', () => send('exportExcel'));
@@ -514,6 +527,9 @@ function getHtml(): string {
 			document.getElementById('todayBtn').disabled = state.isToday;
 			document.getElementById('nextPeriodBtn').disabled = state.isToday;
 			document.getElementById('periodSelect').value = state.period;
+			document.getElementById('customRange').hidden = state.period !== 'custom';
+			document.getElementById('startDate').value = state.customStartDate;
+			document.getElementById('endDate').value = state.customEndDate;
 			document.getElementById('addEntryBtn').disabled = !state.isToday;
 			renderActive(state.active, state.isToday);
 			renderEntries(state.entries, state.isToday, !!state.active);
@@ -556,7 +572,7 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 		}
 	});
 
-	panel.webview.onDidReceiveMessage(async (message: { type: string; id?: number; period?: string }) => {
+	panel.webview.onDidReceiveMessage(async (message: { type: string; id?: number; period?: string; startDate?: string; endDate?: string }) => {
 		switch (message.type) {
 			case 'refresh':
 				postState(context);
@@ -607,12 +623,25 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 				break;
 			case 'currentPeriod':
 			case 'today': // Backward compatibility for existing dashboard tests and webview messages.
+				viewedPeriod = 'day';
 				viewedDayOffset = 0;
 				break;
 			case 'changePeriod':
-				if (message.period === 'day' || message.period === 'week' || message.period === 'month') {
+				if (message.period === 'day' || message.period === 'week' || message.period === 'month' || message.period === 'custom') {
 					viewedPeriod = message.period;
 					viewedDayOffset = 0;
+				}
+				break;
+			case 'applyCustomRange':
+				if (message.startDate && message.endDate) {
+					const start = parseDateInput(message.startDate);
+					const end = parseDateInput(message.endDate);
+					if (start && end && start.getTime() <= end.getTime()) {
+						customStartDate = message.startDate;
+						customEndDate = message.endDate;
+						viewedPeriod = 'custom';
+						viewedDayOffset = 0;
+					} else { vscode.window.showWarningMessage('Choose valid dates. The start date must be on or before the end date.'); }
 				}
 				break;
 		}
