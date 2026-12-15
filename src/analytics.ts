@@ -214,7 +214,7 @@ export function generateSmartProductivityInsights(
 			description: `You recorded work on ${consistency.longestStreakDays} consecutive days in this period.`,
 			kind: 'positive'
 		});
-	} else if (consistency.activeDays < consistency.periodDays) {
+	} else if (consistency.activeDays > 0 && consistency.activeDays < consistency.periodDays) {
 		insights.push({
 			title: 'Build a repeatable rhythm',
 			description: `You recorded work on ${consistency.activeDays} of ${consistency.periodDays} days. Consider choosing a realistic schedule that fits your routine.`,
