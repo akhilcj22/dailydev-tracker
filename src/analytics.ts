@@ -124,7 +124,7 @@ export function calculateProductivityConsistency(
 	const safePeriodDays = Math.max(1, Math.floor(periodDays));
 	const byDate = new Map<string, number>();
 	for (const record of dailyRecords) {
-		if (/^\\d{4}-\\d{2}-\\d{2}$/.test(record.date) && Number.isFinite(record.durationSeconds) && record.durationSeconds > 0) {
+		if (/^\d{4}-\d{2}-\d{2}$/.test(record.date) && Number.isFinite(record.durationSeconds) && record.durationSeconds > 0) {
 			byDate.set(record.date, (byDate.get(record.date) ?? 0) + record.durationSeconds);
 		}
 	}
