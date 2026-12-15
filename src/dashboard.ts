@@ -6,7 +6,7 @@ import * as session from './session';
 import { pickTaskTarget, promptForTaskDescription } from './taskPicker';
 import { promptForDurationMinutes, promptForDescriptionEdit } from './prompts';
 import { formatDuration } from './time';
-import { calculateProductivityAnalytics } from './analytics';
+import { calculatePeriodComparison, calculateProductivityAnalytics } from './analytics';
 import { formatIstDateLong, formatIstTime12h, fromIstComponents, toIstCalendar } from './istTime';
 
 let panel: vscode.WebviewPanel | undefined;
@@ -71,6 +71,7 @@ export interface DashboardState {
 	dateLabel: string;
 	isToday: boolean;
 	analytics: ReturnType<typeof calculateProductivityAnalytics>;
+	comparison: ReturnType<typeof calculatePeriodComparison>;
 	goalTargetSeconds: number;
 	goalTrackedSeconds: number;
 	goalProgressPercent: number;
@@ -168,6 +169,23 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		project: entry.projectName,
 		durationSeconds: entry.durationSeconds
 	})), dailyTrackedTime);
+	const periodStartMs = new Date(startIso).getTime();
+	const periodEndMs = new Date(endIso).getTime();
+	const previousStartIso = new Date(periodStartMs - (periodEndMs - periodStartMs)).toISOString();
+	const previousTrackedSeconds = db.listDailyTrackedTimeBetween(previousStartIso, startIso, selectedProject, selectedCategory)
+		.reduce((sum, item) => sum + item.durationSeconds, 0);
+	let currentTrackedSeconds = dailyTrackedTime.reduce((sum, item) => sum + item.durationSeconds, 0);
+	if (activeSession && isCurrentPeriod) {
+		const activeProject = activeSession.projectId === null ? 'Client Support' : (projectsById.get(activeSession.projectId)?.name ?? activeSession.label);
+		const activeCategory = activeSession.projectId === null ? 'Client Support' : (projectsById.get(activeSession.projectId)?.category ?? 'Other');
+		if ((!selectedProject || selectedProject === activeProject) && (!selectedCategory || selectedCategory === activeCategory)) {
+			currentTrackedSeconds += Math.floor(session.computeElapsedMs(activeSession) / 1000);
+		}
+	}
+	const comparisonLabel = viewedPeriod === 'day' ? 'vs previous day'
+		: viewedPeriod === 'week' ? 'vs previous week'
+			: viewedPeriod === 'month' ? 'vs previous month' : 'vs previous date range';
+	const comparison = calculatePeriodComparison(currentTrackedSeconds, previousTrackedSeconds, comparisonLabel);
 	const goalSupported = viewedPeriod !== 'custom';
 	const goalTargetSeconds = viewedPeriod === 'custom' ? 0 : db.listTrackingGoals()[viewedPeriod];
 	const finishedGoalSeconds = goalSupported
@@ -196,6 +214,7 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		dateLabel,
 		isToday: isCurrentPeriod,
 		analytics,
+		comparison,
 		goalTargetSeconds,
 		goalTrackedSeconds,
 		goalProgressPercent,
@@ -461,7 +480,7 @@ h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:4px; font-size:clamp(24px,3vw,30
 button,select,input { font:inherit; border-radius:8px; min-height:34px; } button { border:1px solid transparent; background:var(--vscode-button-background); color:var(--vscode-button-foreground); padding:7px 12px; cursor:pointer; font-weight:600; transition:background .15s ease,transform .15s ease; } button:hover { background:var(--vscode-button-hoverBackground); } button:active { transform:translateY(1px); } button.secondary { background:var(--vscode-button-secondaryBackground); color:var(--vscode-button-secondaryForeground); border-color:var(--dd-border); } button.secondary:hover { background:var(--vscode-button-secondaryHoverBackground,var(--vscode-list-hoverBackground)); } button:disabled { opacity:.42; cursor:not-allowed; transform:none; } select,input { color:var(--vscode-input-foreground); background:var(--vscode-input-background); border:1px solid var(--vscode-input-border,var(--dd-border)); padding:6px 9px; } select:focus,input:focus,button:focus-visible,.edit-link:focus-visible,.resume-link:focus-visible { outline:2px solid var(--vscode-focusBorder); outline-offset:2px; } #customRange { gap:7px; } #customRange[hidden] { display:none; } #customRange label { color:var(--dd-muted); font-size:12px; }
 .active-card { position:relative; border:1px solid var(--dd-border); border-radius:var(--dd-radius); padding:20px; margin-bottom:18px; background:var(--dd-card); box-shadow:var(--dd-shadow); overflow:hidden; } .active-card:not(.idle) { border-color:var(--vscode-focusBorder); } .active-card:not(.idle)::before { content:""; position:absolute; inset:0 auto 0 0; width:4px; background:var(--vscode-charts-blue,var(--vscode-button-background)); } .active-card.idle { background:var(--dd-surface); } .active-topline { display:flex; align-items:center; justify-content:space-between; gap:12px; } .eyebrow { color:var(--dd-muted); font-size:11px; text-transform:uppercase; letter-spacing:.08em; font-weight:700; } .status-pill { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--dd-border); border-radius:999px; padding:4px 9px; color:var(--dd-muted); font-size:11px; font-weight:650; } .status-dot { width:7px; height:7px; border-radius:50%; background:var(--vscode-testing-iconPassed,#3da66b); } .active-task-title { margin:9px 0 2px; font-size:16px; font-weight:650; } .active-description { color:var(--dd-muted); font-size:13px; } .timer { font-size:clamp(30px,5vw,42px); font-weight:700; letter-spacing:-1.5px; font-variant-numeric:tabular-nums; margin:12px 0 14px; line-height:1.1; } .buttons { display:flex; gap:8px; flex-wrap:wrap; }
 .summary-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0 0 18px; } .metric-card { padding:16px 18px; min-width:0; } .metric-label { color:var(--dd-muted); font-size:12px; font-weight:600; } .metric-value { display:block; margin-top:7px; font-size:clamp(20px,3vw,26px); font-weight:700; letter-spacing:-.5px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; } .metric-icon { float:right; color:var(--dd-muted); font-size:17px; }
-.content-grid { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(260px,1fr); gap:16px; align-items:start; } .section-card { padding:18px; min-width:0; margin-bottom:16px; } .section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; } .section-heading h2 { margin:0; } .muted { color:var(--dd-muted); font-size:12px; } .table-wrap { width:100%; overflow-x:auto; } table { width:100%; border-collapse:collapse; margin-top:4px; min-width:650px; } th,td { text-align:left; padding:11px 10px; border-bottom:1px solid var(--dd-border); vertical-align:middle; } th { color:var(--dd-muted); font-size:10px; text-transform:uppercase; letter-spacing:.07em; font-weight:700; white-space:nowrap; } td { font-size:12px; } tbody tr:hover { background:var(--vscode-list-hoverBackground); } tbody tr:last-child td { border-bottom:0; } td:nth-child(7),#totalsTable td:last-child { font-variant-numeric:tabular-nums; font-weight:650; white-space:nowrap; } .edit-link,.resume-link { cursor:pointer; color:var(--vscode-textLink-foreground); margin-right:10px; font-size:11px; font-weight:650; } .resume-link.disabled { cursor:default; opacity:.45; color:var(--dd-muted); } .empty-state { text-align:center; padding:28px 12px; color:var(--dd-muted); } .insight-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } .insight-card { padding:13px; border:1px solid var(--dd-border); border-radius:10px; background:var(--dd-surface); min-width:0; } .insight-card strong { display:block; margin-top:5px; font-size:16px; overflow-wrap:anywhere; } .trend-row { display:grid; grid-template-columns:minmax(72px,100px) minmax(40px,1fr) auto; gap:9px; align-items:center; margin:11px 0; font-size:11px; } .trend-track { height:9px; background:var(--vscode-editorWidget-border,var(--dd-border)); border-radius:999px; overflow:hidden; } .trend-fill { height:100%; background:var(--vscode-charts-blue,var(--vscode-button-background)); border-radius:999px; min-width:2px; } .trend-value { font-variant-numeric:tabular-nums; font-weight:650; white-space:nowrap; } #totalsTable { min-width:0; } #totalsTable td { padding:9px 8px; } .grand-total { display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--dd-border); padding:14px 8px 0; margin-top:8px; font-weight:700; } .grand-total span:last-child { font-variant-numeric:tabular-nums; font-size:18px; }
+.content-grid { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(260px,1fr); gap:16px; align-items:start; } .section-card { padding:18px; min-width:0; margin-bottom:16px; } .section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; } .section-heading h2 { margin:0; } .muted { color:var(--dd-muted); font-size:12px; } .table-wrap { width:100%; overflow-x:auto; } table { width:100%; border-collapse:collapse; margin-top:4px; min-width:650px; } th,td { text-align:left; padding:11px 10px; border-bottom:1px solid var(--dd-border); vertical-align:middle; } th { color:var(--dd-muted); font-size:10px; text-transform:uppercase; letter-spacing:.07em; font-weight:700; white-space:nowrap; } td { font-size:12px; } tbody tr:hover { background:var(--vscode-list-hoverBackground); } tbody tr:last-child td { border-bottom:0; } td:nth-child(7),#totalsTable td:last-child { font-variant-numeric:tabular-nums; font-weight:650; white-space:nowrap; } .edit-link,.resume-link { cursor:pointer; color:var(--vscode-textLink-foreground); margin-right:10px; font-size:11px; font-weight:650; } .resume-link.disabled { cursor:default; opacity:.45; color:var(--dd-muted); } .empty-state { text-align:center; padding:28px 12px; color:var(--dd-muted); } .insight-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } .insight-card { padding:13px; border:1px solid var(--dd-border); border-radius:10px; background:var(--dd-surface); min-width:0; } .insight-card strong { display:block; margin-top:5px; font-size:16px; overflow-wrap:anywhere; } .comparison-card { margin-top:12px; padding:14px; border:1px solid var(--dd-border); border-radius:10px; background:var(--dd-surface); } .comparison-values { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin:5px 0; } .comparison-values strong { font-size:20px; font-variant-numeric:tabular-nums; } .comparison-values span { color:var(--dd-muted); font-size:12px; font-weight:650; } .comparison-card[data-direction="up"] .comparison-values span { color:var(--vscode-testing-iconPassed,#3da66b); } .comparison-card[data-direction="down"] .comparison-values span { color:var(--vscode-errorForeground,#d14); } .trend-row { display:grid; grid-template-columns:minmax(72px,100px) minmax(40px,1fr) auto; gap:9px; align-items:center; margin:11px 0; font-size:11px; } .trend-track { height:9px; background:var(--vscode-editorWidget-border,var(--dd-border)); border-radius:999px; overflow:hidden; } .trend-fill { height:100%; background:var(--vscode-charts-blue,var(--vscode-button-background)); border-radius:999px; min-width:2px; } .trend-value { font-variant-numeric:tabular-nums; font-weight:650; white-space:nowrap; } #totalsTable { min-width:0; } #totalsTable td { padding:9px 8px; } .grand-total { display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--dd-border); padding:14px 8px 0; margin-top:8px; font-weight:700; } .grand-total span:last-child { font-variant-numeric:tabular-nums; font-size:18px; }
 @media(max-width:900px) { .content-grid { grid-template-columns:1fr; } .toolbar-spacer { display:none; } }
 @media(max-width:620px) { body { padding:18px 12px 28px; } .app-header { margin-bottom:16px; } .version-label { display:none; } .toolbar-panel { padding:11px; } .toolbar { align-items:stretch; } .toolbar button,.toolbar select { flex:1 1 auto; } #customRange { display:flex; flex-wrap:wrap; } #customRange[hidden] { display:none; } #customRange input { flex:1 1 120px; } .summary-grid { grid-template-columns:1fr 1fr; gap:9px; } .summary-grid .metric-card:first-child { grid-column:1/-1; } .metric-card { padding:13px; } .active-card { padding:16px; } .section-card { padding:13px; } }
 </style>
@@ -509,6 +528,7 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
           <div class="insight-card"><div class="muted">Average session</div><strong id="averageSession">00:00:00</strong></div><div class="insight-card"><div class="muted">Longest session</div><strong id="longestSession">00:00:00</strong></div>
           <div class="insight-card"><div class="muted">Top project</div><strong id="topProject">—</strong></div><div class="insight-card"><div class="muted">Most productive day</div><strong id="bestDay">—</strong></div>
         </div>
+        <div class="comparison-card" aria-live="polite"><div class="muted" id="comparisonLabel">Compared with previous period</div><div class="comparison-values"><strong id="comparisonChange">00:00:00</strong><span id="comparisonPercent">No previous activity</span></div><div class="muted" id="comparisonDetail">Current: 00:00:00 · Previous: 00:00:00</div></div>
         <div style="margin-top:20px;"><h3>Daily tracked-time trend</h3><div id="dailyTrend" aria-label="Daily tracked-time trend"><p class="muted">No recorded work for this period.</p></div></div>
       </section>
       <section class="surface section-card totals" aria-label="Project totals"><div class="section-heading"><h2>Project totals</h2></div><table id="totalsTable"><tbody id="totalsBody"></tbody></table><div class="grand-total"><span>Total tracked</span><span id="grandTotal">00:00:00</span></div></section>
@@ -607,11 +627,20 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
 		return [hours, minutes, remaining].map((part) => String(part).padStart(2, '0')).join(':');
 	}
 
-	function renderAnalytics(analytics) {
+	function renderAnalytics(analytics, comparison) {
 		document.getElementById('averageSession').textContent = formatSeconds(analytics.averageSessionSeconds);
 		document.getElementById('longestSession').textContent = formatSeconds(analytics.longestSessionSeconds);
 		document.getElementById('topProject').textContent = analytics.topProject;
 		document.getElementById('bestDay').textContent = analytics.mostProductiveDay;
+		document.getElementById('comparisonLabel').textContent = comparison.label;
+		const comparisonCard = document.querySelector('.comparison-card');
+		comparisonCard.setAttribute('data-direction', comparison.direction);
+		const changePrefix = comparison.changeSeconds > 0 ? '+' : comparison.changeSeconds < 0 ? '−' : '';
+		document.getElementById('comparisonChange').textContent = changePrefix + formatSeconds(Math.abs(comparison.changeSeconds));
+		document.getElementById('comparisonPercent').textContent = comparison.changePercent === null
+			? (comparison.currentSeconds > 0 ? 'New activity' : 'No previous activity')
+			: (comparison.changePercent > 0 ? '+' : '') + comparison.changePercent + '%';
+		document.getElementById('comparisonDetail').textContent = 'Current: ' + formatSeconds(comparison.currentSeconds) + ' · Previous: ' + formatSeconds(comparison.previousSeconds);
 		const trend = document.getElementById('dailyTrend');
 		if (!analytics.dailyTotals.length) {
 			trend.innerHTML = '<p class="muted">No recorded work for this period.</p>';
@@ -666,7 +695,7 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
 			document.getElementById('summaryTime').textContent = state.grandTotalLabel;
 			document.getElementById('summaryEntries').textContent = String(state.entryCount);
 			document.getElementById('summaryProjects').textContent = String(state.projectCount);
-			renderAnalytics(state.analytics);
+			renderAnalytics(state.analytics, state.comparison);
 			renderGoal(state);
 			document.getElementById('todayBtn').disabled = state.isToday;
 			document.getElementById('nextPeriodBtn').disabled = state.isToday || state.period === 'custom';

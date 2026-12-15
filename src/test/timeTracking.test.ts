@@ -300,6 +300,18 @@ suite('time tracking', () => {
 					grandTotalLabel: '00:30:00',
 					dateLabel: 'Today — Monday, 1 Jan 2026',
 					isToday: true,
+					comparison: {
+						currentSeconds: 1800,
+						previousSeconds: 900,
+						changeSeconds: 900,
+						changePercent: 100,
+						direction: 'up',
+						label: 'vs previous day'
+					},
+					goalTargetSeconds: 0,
+					goalTrackedSeconds: 1800,
+					goalProgressPercent: 0,
+					goalSupported: true,
 					analytics: {
 						averageSessionSeconds: 1800,
 						longestSessionSeconds: 1800,
