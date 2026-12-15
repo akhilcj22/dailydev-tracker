@@ -59,6 +59,26 @@
       {
         "command": "dailydev-tracker.showDashboard",
         "title": "DailyDev: Show Dashboard"
+      },
+      {
+        "command": "dailydev-tracker.startFocus",
+        "title": "DailyDev: Start Focus Session"
+      },
+      {
+        "command": "dailydev-tracker.pauseFocus",
+        "title": "DailyDev: Pause Focus Session"
+      },
+      {
+        "command": "dailydev-tracker.resumeFocus",
+        "title": "DailyDev: Resume Focus Session"
+      },
+      {
+        "command": "dailydev-tracker.endFocus",
+        "title": "DailyDev: End Focus Session"
+      },
+      {
+        "command": "dailydev-tracker.focusMenu",
+        "title": "DailyDev: Focus Session Menu"
       }
     ],
     "configuration": {
@@ -98,6 +118,13 @@
             ]
           },
           "description": "Days of the week to show the daily reminder."
+        },
+        "dailydevTracker.focusDurationMinutes": {
+          "type": "integer",
+          "default": 25,
+          "minimum": 5,
+          "maximum": 180,
+          "description": "Default duration in minutes for a new Focus Mode session."
         }
       }
     }

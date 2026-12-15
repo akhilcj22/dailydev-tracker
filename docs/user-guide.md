@@ -125,7 +125,15 @@ Open VS Code Settings and search for **DailyDev Tracker**.
 
 Reminder scheduling uses IST. If VS Code was closed when a reminder was due, the extension can show a catch-up reminder on activation, provided it has not already been shown that day. The reminder offers an **Open Dashboard** action.
 
-## 7. Available commands
+## 7. Focus Mode
+
+Run **DailyDev: Start Focus Session** and choose a 25-minute Pomodoro, 50-minute deep-focus session, 90-minute extended session, or a custom duration from 5 to 180 minutes. The countdown appears in the VS Code status bar. Click it to pause or end the session; use the Command Palette to resume a paused session. A completion notification appears when the countdown reaches zero.
+
+Focus Mode is a timer and reminder, not a system-wide Do Not Disturb switch. It does not block notifications or change VS Code settings. It runs independently of work tracking: start or pause a work task separately when you need to control what time is recorded. An active or paused focus session is restored after VS Code restarts.
+
+Configure `dailydevTracker.focusDurationMinutes` in Settings to change the default duration (25 minutes; allowed range 5–180 minutes).
+
+## 8. Available commands
 
 | Command | Purpose |
 |---|---|
@@ -139,6 +147,10 @@ Reminder scheduling uses IST. If VS Code was closed when a reminder was due, the
 | `DailyDev: Task Menu` | Open active-task controls |
 | `DailyDev: Correct Entry Duration` | Correct a past entry's duration |
 | `DailyDev: Show Dashboard` | Open reports and insights |
+| `DailyDev: Start Focus Session` | Start a timed focus session |
+| `DailyDev: Pause Focus Session` | Pause the focus countdown |
+| `DailyDev: Resume Focus Session` | Resume a paused countdown |
+| `DailyDev: End Focus Session` | End the current focus session |
 
 ## Troubleshooting
 
