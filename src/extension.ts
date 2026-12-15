@@ -4,6 +4,7 @@ import * as session from './session';
 import * as dashboard from './dashboard';
 import * as reminder from './reminder';
 import * as focusMode from './focusMode';
+import * as smartReminders from './smartReminders';
 import { promptForProjectName } from './taskPicker';
 import { promptForDurationMinutes } from './prompts';
 import { showStartTaskModal } from './startTaskModal';
@@ -63,6 +64,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	await session.restoreOnActivate(context);
 	reminder.activateReminders(context);
 	await focusMode.activate(context);
+	smartReminders.activateSmartReminders(context);
 	dashboard.activateStatusBarButton(context);
 
 	const addProjectCommand = vscode.commands.registerCommand('dailydev-tracker.addProject', async () => {
@@ -326,4 +328,5 @@ export function deactivate() {
 	dashboard.dispose();
 	reminder.dispose();
 	focusMode.dispose();
+	smartReminders.dispose();
 }
