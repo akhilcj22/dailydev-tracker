@@ -1,5 +1,6 @@
 import * as assert from 'assert';
-import { calculateRemainingMs, FocusSessionState, formatFocusRemaining } from '../focusMode';
+import { calculateRemainingMs, formatFocusRemaining } from '../focusMode';
+import type { FocusSessionState } from '../focusMode';
 
 suite('Focus Mode timer calculations', () => {
 	test('counts down from the persisted end time', () => {
