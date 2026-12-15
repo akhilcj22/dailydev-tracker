@@ -19,6 +19,31 @@ suite('dashboard', () => {
 	// instance than the one esbuild bundles into the running extension, so dispose() here would
 	// reset the wrong copy's state and leave the live panel dangling.
 
+	test('dashboard saves a daily tracking goal and reflects it in state', async () => {
+		const extension = vscode.extensions.getExtension('akhilcj22.dailydev-tracker');
+		await extension!.activate();
+		const originalShowInformationMessage = vscode.window.showInformationMessage;
+		(vscode.window as any).showInformationMessage = async () => undefined;
+		const fakePanel = stubGenericWebviewPanel();
+		try {
+			await vscode.commands.executeCommand('dailydev-tracker.showDashboard');
+			const initial = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
+			assert.strictEqual(initial.goalSupported, true);
+			fakePanel.send({ type: 'saveGoal', hours: 4 });
+			const updated = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
+			assert.strictEqual(updated.goalTargetSeconds, 4 * 3600);
+			assert.strictEqual(updated.goalSupported, true);
+			fakePanel.send({ type: 'changePeriod', period: 'custom' });
+			const custom = fakePanel.posted.at(-1)?.state as dashboard.DashboardState;
+			assert.strictEqual(custom.goalSupported, false, 'custom ranges do not use a daily, weekly, or monthly target');
+			assert.strictEqual(custom.goalTargetSeconds, 0);
+		} finally {
+			fakePanel.closePanel();
+			fakePanel.restore();
+			(vscode.window as any).showInformationMessage = originalShowInformationMessage;
+		}
+	});
+
 	test('Phase 6: prev day navigation and returning to today reflect the viewed day', async () => {
 		const extension = vscode.extensions.getExtension('akhilcj22.dailydev-tracker');
 		await extension!.activate();
