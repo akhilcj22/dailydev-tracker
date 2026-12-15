@@ -19,6 +19,20 @@ suite('db', () => {
 		await db.init(fakeContext);
 	}
 
+	test('tracking goals default to zero and persist per reporting period', async () => {
+		await freshDb();
+		assert.deepStrictEqual(db.listTrackingGoals(), { day: 0, week: 0, month: 0 });
+
+		db.setTrackingGoal('day', 4 * 3600);
+		db.setTrackingGoal('week', 20 * 3600);
+		assert.deepStrictEqual(db.listTrackingGoals(), { day: 4 * 3600, week: 20 * 3600, month: 0 });
+
+		db.setTrackingGoal('day', 0);
+		assert.strictEqual(db.listTrackingGoals().day, 0, 'a goal can be cleared by setting it to zero');
+		assert.throws(() => db.setTrackingGoal('day', -1), /non-negative/);
+		assert.throws(() => db.setTrackingGoal('day', 1.5), /whole number/);
+	});
+
 	test('listRecentDescriptions returns distinct descriptions, most recent first, scoped per project', async () => {
 		await freshDb();
 
