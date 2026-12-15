@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { addIntervalToIstDailyTotals, calculatePeriodComparison, calculateProductivityAnalytics, calculateProductivityConsistency } from '../analytics';
+import { addIntervalToIstDailyTotals, calculatePeriodComparison, calculateProductivityAnalytics, calculateProductivityConsistency, generateSmartProductivityInsights } from '../analytics';
 
 suite('productivity analytics', () => {
 	test('calculates average, longest session, top project and daily totals', () => {
@@ -112,5 +112,60 @@ suite('productivity consistency insights', () => {
 			averageActiveDaySeconds: 180,
 			longestStreakDays: 1
 		});
+	});
+});
+
+
+suite('smart productivity insights', () => {
+	const consistency = {
+		activeDays: 4,
+		periodDays: 5,
+		consistencyPercent: 80,
+		averageActiveDaySeconds: 3600,
+		longestStreakDays: 3
+	};
+
+	test('highlights increased tracking, a work streak, and an achieved goal', () => {
+		const insights = generateSmartProductivityInsights({
+			comparison: calculatePeriodComparison(7200, 3600, 'vs previous day'),
+			consistency,
+			goalTargetSeconds: 6000,
+			goalTrackedSeconds: 7200,
+			topProject: 'ERPNext'
+		});
+		assert.deepStrictEqual(insights.map((item) => item.title), [
+			'Tracked time increased',
+			'Consistent work streak',
+			'Time goal achieved'
+		]);
+		assert.strictEqual(insights[0].kind, 'positive');
+		assert.ok(insights[2].description.includes('100%'));
+	});
+
+	test('suggests reviewing a decrease and building a repeatable rhythm', () => {
+		const insights = generateSmartProductivityInsights({
+			comparison: calculatePeriodComparison(1800, 3600, 'vs previous week'),
+			consistency: { ...consistency, activeDays: 2, longestStreakDays: 1 },
+			goalTargetSeconds: 0,
+			goalTrackedSeconds: 1800,
+			topProject: 'ERPNext'
+		});
+		assert.strictEqual(insights[0].title, 'Tracked time decreased');
+		assert.strictEqual(insights[0].kind, 'suggestion');
+		assert.strictEqual(insights[1].title, 'Build a repeatable rhythm');
+	});
+
+	test('returns a useful empty-state insight without inventing a score', () => {
+		assert.deepStrictEqual(generateSmartProductivityInsights({
+			comparison: calculatePeriodComparison(0, 0, 'vs previous day'),
+			consistency: { ...consistency, activeDays: 0, longestStreakDays: 0 },
+			goalTargetSeconds: 0,
+			goalTrackedSeconds: 0,
+			topProject: '—'
+		}), [{
+			title: 'Start with one task',
+			description: 'Track a task to build your work pattern. Insights will appear as you record sessions.',
+			kind: 'neutral'
+		}]);
 	});
 });
