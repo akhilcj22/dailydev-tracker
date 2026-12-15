@@ -10,6 +10,7 @@ Track daily tasks and project-wise working time directly from VS Code — start/
 - **Dashboard** (`DailyDev: Show Dashboard`) — the active task with a live timer, daily/weekly/monthly reporting periods, custom date-range reports, project-wise totals, project filtering, period comparisons, work-consistency metrics, rule-based smart productivity insights, inline editing, backdated/forgotten-entry entry, and calendar navigation.
 - **Copy Summary / Export CSV / Export Excel** from the dashboard — a project-grouped, timesheet-ready summary, CSV, or Excel-compatible XML workbook for the selected daily, weekly, monthly, or custom-range report.
 - **Focus Mode** — run a 25/50/90-minute or custom countdown, pause/resume it, and get a completion notification. The focus timer runs independently of task tracking and survives VS Code restarts.
+- **Smart break reminders** — receive a gentle reminder after a configurable amount of active tracking time, snooze it, or pause the current task to take a break. Reminders wait while a task is paused or VS Code is unfocused.
 - **Daily reminder** at a configurable time and set of working days, with catch-up if VS Code was closed when it was due.
 - **Crash recovery** — an unfinished session survives a VS Code restart and is restored on next launch.
 - Smart productivity insights use transparent rules over locally stored time-tracking data; they do not call an AI service or create a synthetic productivity score.
@@ -49,6 +50,9 @@ This extension contributes the following settings (`Ctrl+,` → search "DailyDev
 - `dailydevTracker.reminderTime` — 24-hour `HH:mm` time for the reminder (default: `18:00`).
 - `dailydevTracker.workingDays` — which weekdays to show the reminder on (default: Mon–Fri).
 - `dailydevTracker.focusDurationMinutes` — default Focus Mode duration in minutes (default: 25; allowed: 5–180).
+- `dailydevTracker.breakReminderEnabled` — enable smart break reminders (default: `true`).
+- `dailydevTracker.breakReminderIntervalMinutes` — active tracking minutes between reminders (default: 90; allowed: 15–240).
+- `dailydevTracker.breakReminderSnoozeMinutes` — additional active tracking minutes before a snoozed reminder returns (default: 10; allowed: 5–60).
 
 ## Privacy & Security
 

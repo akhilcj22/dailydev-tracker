@@ -125,6 +125,25 @@
           "minimum": 5,
           "maximum": 180,
           "description": "Default duration in minutes for a new Focus Mode session."
+        },
+        "dailydevTracker.breakReminderEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Suggest a short break after a continuous period of active task tracking."
+        },
+        "dailydevTracker.breakReminderIntervalMinutes": {
+          "type": "integer",
+          "default": 90,
+          "minimum": 15,
+          "maximum": 240,
+          "description": "Active tracking minutes between smart break reminders."
+        },
+        "dailydevTracker.breakReminderSnoozeMinutes": {
+          "type": "integer",
+          "default": 10,
+          "minimum": 5,
+          "maximum": 60,
+          "description": "Minutes of additional active tracking before a snoozed break reminder appears again."
         }
       }
     }
