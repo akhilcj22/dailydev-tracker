@@ -89,6 +89,19 @@ Dashboard calendar boundaries and reminder scheduling use Indian Standard Time (
 
 Daily trend totals are derived from recorded work intervals. Intervals crossing IST midnight are split across the two calendar days. Paused intervals are not counted.
 
+### Weekly productivity report and focus statistics
+
+The weekly report summarizes active work days, average tracked time per calendar day, the highest-tracked day, and total tracked time. It appears when the **Weekly** reporting period is selected and follows the selected project and category filters.
+
+Focus statistics summarize locally stored Focus Mode sessions for the selected reporting period: number of sessions, completed sessions, total focused time, and average focused time per session. Ending a session early records its elapsed portion; completed sessions are marked as completed. Up to 500 recent focus-session records are retained locally.
+
+Configure these options in VS Code Settings (search for "DailyDev"):
+
+- `dailydevTracker.focusStatsEnabled` — show or hide focus statistics in the dashboard (default: `true`).
+- `dailydevTracker.focusWeeklyGoalMinutes` — weekly focus-time target in minutes (default: `600`; set to `0` to disable target progress text).
+
+Focus statistics are descriptive and do not change task-tracking totals.
+
 ### Productivity insights
 
 The dashboard derives descriptive statistics from the filtered entries:
