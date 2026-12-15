@@ -79,7 +79,7 @@ The dashboard includes:
 - Project and category filters.
 - Work-entry rows and project totals.
 - Summary cards for tracked time, work entries, and projects.
-- Productivity insights.
+- Productivity insights, including comparisons with the previous period, active-day consistency, work streaks, and rule-based suggestions based on your tracked time and configured goals.
 - Entry editing and resume actions where available.
 - An option to add a forgotten/backdated entry for the current day.
 
@@ -99,7 +99,7 @@ The dashboard derives descriptive statistics from the filtered entries:
 - **Most productive day**: day with the greatest tracked time in the selected view.
 - **Daily trend**: daily tracked-time totals.
 
-These are descriptive time-tracking metrics, not a score of personal performance or work quality. An empty period displays empty-state values rather than fabricated results.
+Smart productivity insights summarize period-over-period changes, recorded work-day patterns, configured time goals, and the project receiving the most tracked time. Suggestions are generated with transparent local rules; they are not an AI assessment, a productivity score, or a measure of work quality. They use only the tracking data already available to the dashboard. An empty period displays an instruction to start tracking rather than fabricated results.
 
 ## 5. Copy and export reports
 
