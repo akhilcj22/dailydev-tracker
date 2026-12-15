@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { addIntervalToIstDailyTotals, calculateProductivityAnalytics } from '../analytics';
+import { addIntervalToIstDailyTotals, calculatePeriodComparison, calculateProductivityAnalytics } from '../analytics';
 
 suite('productivity analytics', () => {
 	test('calculates average, longest session, top project and daily totals', () => {
@@ -50,5 +50,32 @@ suite('IST daily interval aggregation', () => {
 			['2026-01-01', 30 * 60 * 1000],
 			['2026-01-02', 30 * 60 * 1000]
 		]);
+	});
+});
+
+suite('period comparisons', () => {
+	test('reports an increase against the previous period', () => {
+		assert.deepStrictEqual(calculatePeriodComparison(7200, 3600, 'vs previous day'), {
+			currentSeconds: 7200, previousSeconds: 3600, changeSeconds: 3600,
+			changePercent: 100, direction: 'up', label: 'vs previous day'
+		});
+	});
+
+	test('reports a decrease and handles an empty baseline without an infinite percentage', () => {
+		const decrease = calculatePeriodComparison(1800, 3600, 'vs previous week');
+		assert.strictEqual(decrease.changeSeconds, -1800);
+		assert.strictEqual(decrease.changePercent, -50);
+		assert.strictEqual(decrease.direction, 'down');
+		const firstActivity = calculatePeriodComparison(900, 0, 'vs previous month');
+		assert.strictEqual(firstActivity.changePercent, null);
+		assert.strictEqual(firstActivity.direction, 'up');
+	});
+
+	test('clamps negative totals and identifies no change', () => {
+		const result = calculatePeriodComparison(-10, -20, 'vs previous range');
+		assert.strictEqual(result.currentSeconds, 0);
+		assert.strictEqual(result.previousSeconds, 0);
+		assert.strictEqual(result.changeSeconds, 0);
+		assert.strictEqual(result.direction, 'same');
 	});
 });
