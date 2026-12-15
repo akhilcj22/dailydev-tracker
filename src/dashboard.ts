@@ -6,7 +6,7 @@ import * as session from './session';
 import { pickTaskTarget, promptForTaskDescription } from './taskPicker';
 import { promptForDurationMinutes, promptForDescriptionEdit } from './prompts';
 import { formatDuration } from './time';
-import { calculatePeriodComparison, calculateProductivityAnalytics } from './analytics';
+import { calculatePeriodComparison, calculateProductivityAnalytics, calculateProductivityConsistency } from './analytics';
 import { formatIstDateLong, formatIstTime12h, fromIstComponents, toIstCalendar } from './istTime';
 
 let panel: vscode.WebviewPanel | undefined;
@@ -72,6 +72,7 @@ export interface DashboardState {
 	isToday: boolean;
 	analytics: ReturnType<typeof calculateProductivityAnalytics>;
 	comparison: ReturnType<typeof calculatePeriodComparison>;
+	productivityConsistency: ReturnType<typeof import('./analytics').calculateProductivityConsistency>;
 	goalTargetSeconds: number;
 	goalTrackedSeconds: number;
 	goalProgressPercent: number;
@@ -160,10 +161,13 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		totalLabel: formatDuration(totalSeconds * 1000)
 	}));
 	const grandTotalSeconds = entries.reduce((sum, entry) => sum + entry.durationSeconds, 0);
-	const dailyTrackedTime = db.listDailyTrackedTimeBetween(startIso, endIso, selectedProject, selectedCategory).map((item) => ({
+	const rawDailyTrackedTime = db.listDailyTrackedTimeBetween(startIso, endIso, selectedProject, selectedCategory);
+	const dailyTrackedTime = rawDailyTrackedTime.map((item) => ({
 		date: formatIstDateLong(new Date(`${item.date}T00:00:00+05:30`)),
 		durationSeconds: item.durationSeconds
 	}));
+	const periodDays = Math.max(1, Math.ceil((new Date(endIso).getTime() - new Date(startIso).getTime()) / (24 * 60 * 60 * 1000)));
+	const productivityConsistency = calculateProductivityConsistency(rawDailyTrackedTime, periodDays);
 	const analytics = calculateProductivityAnalytics(entries.map((entry) => ({
 		date: entry.startDateLabel,
 		project: entry.projectName,
@@ -215,6 +219,7 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		isToday: isCurrentPeriod,
 		analytics,
 		comparison,
+		productivityConsistency,
 		goalTargetSeconds,
 		goalTrackedSeconds,
 		goalProgressPercent,
@@ -528,6 +533,12 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
           <div class="insight-card"><div class="muted">Average session</div><strong id="averageSession">00:00:00</strong></div><div class="insight-card"><div class="muted">Longest session</div><strong id="longestSession">00:00:00</strong></div>
           <div class="insight-card"><div class="muted">Top project</div><strong id="topProject">—</strong></div><div class="insight-card"><div class="muted">Most productive day</div><strong id="bestDay">—</strong></div>
         </div>
+        <div class="insight-grid consistency-grid" aria-label="Work consistency">
+          <div class="insight-card"><div class="muted">Active days</div><strong id="activeDays">0 / 0</strong></div>
+          <div class="insight-card"><div class="muted">Consistency</div><strong id="consistencyPercent">0%</strong></div>
+          <div class="insight-card"><div class="muted">Average active day</div><strong id="averageActiveDay">00:00:00</strong></div>
+          <div class="insight-card"><div class="muted">Longest work streak</div><strong id="longestWorkStreak">0 days</strong></div>
+        </div>
         <div class="comparison-card" aria-live="polite"><div class="muted" id="comparisonLabel">Compared with previous period</div><div class="comparison-values"><strong id="comparisonChange">00:00:00</strong><span id="comparisonPercent">No previous activity</span></div><div class="muted" id="comparisonDetail">Current: 00:00:00 · Previous: 00:00:00</div></div>
         <div style="margin-top:20px;"><h3>Daily tracked-time trend</h3><div id="dailyTrend" aria-label="Daily tracked-time trend"><p class="muted">No recorded work for this period.</p></div></div>
       </section>
@@ -627,11 +638,15 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
 		return [hours, minutes, remaining].map((part) => String(part).padStart(2, '0')).join(':');
 	}
 
-	function renderAnalytics(analytics, comparison) {
+	function renderAnalytics(analytics, comparison, consistency) {
 		document.getElementById('averageSession').textContent = formatSeconds(analytics.averageSessionSeconds);
 		document.getElementById('longestSession').textContent = formatSeconds(analytics.longestSessionSeconds);
 		document.getElementById('topProject').textContent = analytics.topProject;
 		document.getElementById('bestDay').textContent = analytics.mostProductiveDay;
+		document.getElementById('activeDays').textContent = consistency.activeDays + ' / ' + consistency.periodDays;
+		document.getElementById('consistencyPercent').textContent = consistency.consistencyPercent + '%';
+		document.getElementById('averageActiveDay').textContent = formatSeconds(consistency.averageActiveDaySeconds);
+		document.getElementById('longestWorkStreak').textContent = consistency.longestStreakDays + (consistency.longestStreakDays === 1 ? ' day' : ' days');
 		document.getElementById('comparisonLabel').textContent = comparison.label;
 		const comparisonCard = document.querySelector('.comparison-card');
 		comparisonCard.setAttribute('data-direction', comparison.direction);
@@ -695,7 +710,7 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
 			document.getElementById('summaryTime').textContent = state.grandTotalLabel;
 			document.getElementById('summaryEntries').textContent = String(state.entryCount);
 			document.getElementById('summaryProjects').textContent = String(state.projectCount);
-			renderAnalytics(state.analytics, state.comparison);
+			renderAnalytics(state.analytics, state.comparison, state.productivityConsistency);
 			renderGoal(state);
 			document.getElementById('todayBtn').disabled = state.isToday;
 			document.getElementById('nextPeriodBtn').disabled = state.isToday || state.period === 'custom';

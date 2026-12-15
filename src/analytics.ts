@@ -107,3 +107,43 @@ export function calculatePeriodComparison(currentSeconds: number, previousSecond
 		label
 	};
 }
+
+export interface ProductivityConsistencyInsights {
+	activeDays: number;
+	periodDays: number;
+	consistencyPercent: number;
+	averageActiveDaySeconds: number;
+	longestStreakDays: number;
+}
+
+/** Summarize work-day consistency from ISO calendar dates without assigning a synthetic productivity score. */
+export function calculateProductivityConsistency(
+	dailyRecords: DailyProductivityTotal[],
+	periodDays: number
+): ProductivityConsistencyInsights {
+	const safePeriodDays = Math.max(1, Math.floor(periodDays));
+	const byDate = new Map<string, number>();
+	for (const record of dailyRecords) {
+		if (/^\d{4}-\d{2}-\d{2}$/.test(record.date) && Number.isFinite(record.durationSeconds) && record.durationSeconds > 0) {
+			byDate.set(record.date, (byDate.get(record.date) ?? 0) + record.durationSeconds);
+		}
+	}
+	const dates = [...byDate.keys()].sort();
+	let longestStreakDays = 0;
+	let currentStreakDays = 0;
+	let previousDay = Number.NaN;
+	for (const date of dates) {
+		const day = Date.parse(date + 'T00:00:00Z') / 86400000;
+		currentStreakDays = Number.isFinite(previousDay) && day === previousDay + 1 ? currentStreakDays + 1 : 1;
+		longestStreakDays = Math.max(longestStreakDays, currentStreakDays);
+		previousDay = day;
+	}
+	const totalSeconds = [...byDate.values()].reduce((sum, seconds) => sum + seconds, 0);
+	return {
+		activeDays: dates.length,
+		periodDays: safePeriodDays,
+		consistencyPercent: Math.min(100, Math.round((dates.length / safePeriodDays) * 100)),
+		averageActiveDaySeconds: dates.length ? Math.round(totalSeconds / dates.length) : 0,
+		longestStreakDays
+	};
+}

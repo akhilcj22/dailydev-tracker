@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { addIntervalToIstDailyTotals, calculatePeriodComparison, calculateProductivityAnalytics } from '../analytics';
+import { addIntervalToIstDailyTotals, calculatePeriodComparison, calculateProductivityAnalytics, calculateProductivityConsistency } from '../analytics';
 
 suite('productivity analytics', () => {
 	test('calculates average, longest session, top project and daily totals', () => {
@@ -77,5 +77,40 @@ suite('period comparisons', () => {
 		assert.strictEqual(result.previousSeconds, 0);
 		assert.strictEqual(result.changeSeconds, 0);
 		assert.strictEqual(result.direction, 'same');
+	});
+});
+
+
+suite('productivity consistency insights', () => {
+	test('calculates active days, consistency, average active-day time, and longest streak', () => {
+		const result = calculateProductivityConsistency([
+			{ date: '2026-01-01', durationSeconds: 3600 },
+			{ date: '2026-01-02', durationSeconds: 7200 },
+			{ date: '2026-01-04', durationSeconds: 1800 },
+			{ date: '2026-01-05', durationSeconds: 0 }
+		], 7);
+		assert.deepStrictEqual(result, {
+			activeDays: 3,
+			periodDays: 7,
+			consistencyPercent: 43,
+			averageActiveDaySeconds: 4200,
+			longestStreakDays: 2
+		});
+	});
+
+	test('handles empty, invalid, and duplicate dates safely', () => {
+		const result = calculateProductivityConsistency([
+			{ date: 'not-a-date', durationSeconds: 500 },
+			{ date: '2026-01-01', durationSeconds: 60 },
+			{ date: '2026-01-01', durationSeconds: 120 },
+			{ date: '2026-01-03', durationSeconds: -10 }
+		], 0);
+		assert.deepStrictEqual(result, {
+			activeDays: 1,
+			periodDays: 1,
+			consistencyPercent: 100,
+			averageActiveDaySeconds: 180,
+			longestStreakDays: 1
+		});
 	});
 });
