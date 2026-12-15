@@ -9,6 +9,7 @@ Track daily tasks and project-wise working time directly from VS Code — start/
 - **Status bar timer** — click it for a quick Pause/Stop/Switch menu while a task is running.
 - **Dashboard** (`DailyDev: Show Dashboard`) — the active task with a live timer, daily/weekly/monthly reporting periods, custom date-range reports, project-wise totals, project filtering, period comparisons, work-consistency metrics, rule-based smart productivity insights, inline editing, backdated/forgotten-entry entry, and calendar navigation.
 - **Copy Summary / Export CSV / Export Excel** from the dashboard — a project-grouped, timesheet-ready summary, CSV, or Excel-compatible XML workbook for the selected daily, weekly, monthly, or custom-range report.
+- **Focus Mode** — run a 25/50/90-minute or custom countdown, pause/resume it, and get a completion notification. The focus timer runs independently of task tracking and survives VS Code restarts.
 - **Daily reminder** at a configurable time and set of working days, with catch-up if VS Code was closed when it was due.
 - **Crash recovery** — an unfinished session survives a VS Code restart and is restored on next launch.
 - Smart productivity insights use transparent rules over locally stored time-tracking data; they do not call an AI service or create a synthetic productivity score.
@@ -36,6 +37,9 @@ Detailed guides are available in the [`docs/`](docs/README.md) folder:
 | `DailyDev: Task Menu` | Quick menu for the active task (Pause/Resume/Stop/Switch). |
 | `DailyDev: Correct Entry Duration` | Fix the duration of a past entry. |
 | `DailyDev: Show Dashboard` | Open the task dashboard. |
+| `DailyDev: Start Focus Session` | Start a timed focus session. |
+| `DailyDev: Pause Focus Session` / `DailyDev: Resume Focus Session` | Pause or resume the focus countdown. |
+| `DailyDev: End Focus Session` | End the current focus session. |
 
 ## Extension Settings
 
@@ -44,6 +48,7 @@ This extension contributes the following settings (`Ctrl+,` → search "DailyDev
 - `dailydevTracker.reminderEnabled` — show a daily reminder to review tracked tasks (default: `true`).
 - `dailydevTracker.reminderTime` — 24-hour `HH:mm` time for the reminder (default: `18:00`).
 - `dailydevTracker.workingDays` — which weekdays to show the reminder on (default: Mon–Fri).
+- `dailydevTracker.focusDurationMinutes` — default Focus Mode duration in minutes (default: 25; allowed: 5–180).
 
 ## Privacy & Security
 
