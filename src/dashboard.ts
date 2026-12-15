@@ -746,9 +746,11 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
 		document.getElementById('focusTotalTime').textContent = formatSeconds(state.focusStats.focusedSeconds);
 		document.getElementById('focusAverageTime').textContent = formatSeconds(state.focusStats.averageSessionSeconds);
 		const targetSeconds = Math.max(0, state.focusWeeklyGoalMinutes) * 60;
-		document.getElementById('focusGoalLabel').textContent = targetSeconds > 0
-			? 'Weekly focus target: ' + state.focusWeeklyGoalMinutes + ' min · ' + Math.min(100, Math.round(state.focusStats.focusedSeconds / targetSeconds * 100)) + '% of target.'
-			: 'Set a weekly focus target in VS Code Settings → DailyDev Tracker.';
+		document.getElementById('focusGoalLabel').textContent = state.period !== 'week'
+			? 'Select the Weekly report to compare focused time with your weekly target.'
+			: (targetSeconds > 0
+				? 'Weekly focus target: ' + state.focusWeeklyGoalMinutes + ' min · ' + Math.min(100, Math.round(state.focusStats.focusedSeconds / targetSeconds * 100)) + '% of target.'
+				: 'Set a weekly focus target in VS Code Settings → DailyDev Tracker.');
 	}
 
 	function renderGoal(state) {
