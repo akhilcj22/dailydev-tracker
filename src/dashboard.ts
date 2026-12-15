@@ -71,6 +71,10 @@ export interface DashboardState {
 	dateLabel: string;
 	isToday: boolean;
 	analytics: ReturnType<typeof calculateProductivityAnalytics>;
+	goalTargetSeconds: number;
+	goalTrackedSeconds: number;
+	goalProgressPercent: number;
+	goalSupported: boolean;
 }
 
 function parseDateInput(value: string): Date | undefined {
@@ -164,6 +168,14 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		project: entry.projectName,
 		durationSeconds: entry.durationSeconds
 	})), dailyTrackedTime);
+	const goalSupported = viewedPeriod !== 'custom';
+	const goalTargetSeconds = goalSupported ? db.listTrackingGoals()[viewedPeriod] : 0;
+	const goalTrackedSeconds = goalSupported
+		? db.listDailyTrackedTimeBetween(startIso, endIso).reduce((sum, item) => sum + item.durationSeconds, 0)
+		: 0;
+	const goalProgressPercent = goalTargetSeconds > 0
+		? Math.min(100, Math.round((goalTrackedSeconds / goalTargetSeconds) * 100))
+		: 0;
 
 	return {
 		period: viewedPeriod,
@@ -181,7 +193,11 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		grandTotalLabel: formatDuration(grandTotalSeconds * 1000),
 		dateLabel,
 		isToday: isCurrentPeriod,
-		analytics
+		analytics,
+		goalTargetSeconds,
+		goalTrackedSeconds,
+		goalProgressPercent,
+		goalSupported
 	};
 }
 
@@ -438,7 +454,8 @@ body { margin:0; padding:28px clamp(16px,3vw,36px) 40px; color:var(--vscode-fore
 main { width:100%; max-width:1440px; margin:0 auto; }
 h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:4px; font-size:clamp(24px,3vw,30px); line-height:1.2; letter-spacing:-.6px; font-weight:700; } h2 { margin-bottom:14px; font-size:16px; font-weight:650; } h3 { margin-bottom:12px; font-size:14px; font-weight:650; }
 .app-header { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; margin-bottom:24px; } .brand-lockup { display:flex; align-items:center; gap:12px; } .brand-mark { display:grid; place-items:center; width:42px; height:42px; border-radius:13px; background:var(--vscode-button-background); color:var(--vscode-button-foreground); font-size:21px; font-weight:700; box-shadow:var(--dd-shadow); } .subtitle { color:var(--dd-muted); margin:4px 0 0; font-size:13px; } .version-label { color:var(--dd-muted); border:1px solid var(--dd-border); border-radius:999px; padding:4px 10px; font-size:11px; white-space:nowrap; }
-.toolbar-panel,.surface { border:1px solid var(--dd-border); border-radius:var(--dd-radius); background:var(--dd-card); box-shadow:var(--dd-shadow); } .toolbar-panel { padding:14px; margin-bottom:18px; } .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .toolbar + .toolbar { margin-top:12px; padding-top:12px; border-top:1px solid var(--dd-border); } .toolbar-label { color:var(--dd-muted); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; margin-right:3px; } .toolbar-spacer { flex:1; }
+.toolbar-panel,.surface { border:1px solid var(--dd-border); border-radius:var(--dd-radius); background:var(--dd-card); box-shadow:var(--dd-shadow); }
+.goal-panel { margin-bottom:16px; padding:18px; } .goal-percent { font-size:20px; font-weight:750; font-variant-numeric:tabular-nums; } .goal-controls { display:flex; align-items:center; gap:9px; margin:12px 0; flex-wrap:wrap; } .goal-controls label { color:var(--dd-muted); font-size:12px; font-weight:600; } .goal-controls input { width:110px; } .goal-track { height:11px; border-radius:999px; background:var(--vscode-editorWidget-border,var(--dd-border)); overflow:hidden; } .goal-fill { height:100%; width:0; border-radius:999px; background:var(--vscode-charts-green,var(--vscode-button-background)); transition:width .2s ease; } .goal-track.complete .goal-fill { background:var(--vscode-testing-iconPassed,#3da66b); } .toolbar-panel { padding:14px; margin-bottom:18px; } .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .toolbar + .toolbar { margin-top:12px; padding-top:12px; border-top:1px solid var(--dd-border); } .toolbar-label { color:var(--dd-muted); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; margin-right:3px; } .toolbar-spacer { flex:1; }
 button,select,input { font:inherit; border-radius:8px; min-height:34px; } button { border:1px solid transparent; background:var(--vscode-button-background); color:var(--vscode-button-foreground); padding:7px 12px; cursor:pointer; font-weight:600; transition:background .15s ease,transform .15s ease; } button:hover { background:var(--vscode-button-hoverBackground); } button:active { transform:translateY(1px); } button.secondary { background:var(--vscode-button-secondaryBackground); color:var(--vscode-button-secondaryForeground); border-color:var(--dd-border); } button.secondary:hover { background:var(--vscode-button-secondaryHoverBackground,var(--vscode-list-hoverBackground)); } button:disabled { opacity:.42; cursor:not-allowed; transform:none; } select,input { color:var(--vscode-input-foreground); background:var(--vscode-input-background); border:1px solid var(--vscode-input-border,var(--dd-border)); padding:6px 9px; } select:focus,input:focus,button:focus-visible,.edit-link:focus-visible,.resume-link:focus-visible { outline:2px solid var(--vscode-focusBorder); outline-offset:2px; } #customRange { gap:7px; } #customRange[hidden] { display:none; } #customRange label { color:var(--dd-muted); font-size:12px; }
 .active-card { position:relative; border:1px solid var(--dd-border); border-radius:var(--dd-radius); padding:20px; margin-bottom:18px; background:var(--dd-card); box-shadow:var(--dd-shadow); overflow:hidden; } .active-card:not(.idle) { border-color:var(--vscode-focusBorder); } .active-card:not(.idle)::before { content:""; position:absolute; inset:0 auto 0 0; width:4px; background:var(--vscode-charts-blue,var(--vscode-button-background)); } .active-card.idle { background:var(--dd-surface); } .active-topline { display:flex; align-items:center; justify-content:space-between; gap:12px; } .eyebrow { color:var(--dd-muted); font-size:11px; text-transform:uppercase; letter-spacing:.08em; font-weight:700; } .status-pill { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--dd-border); border-radius:999px; padding:4px 9px; color:var(--dd-muted); font-size:11px; font-weight:650; } .status-dot { width:7px; height:7px; border-radius:50%; background:var(--vscode-testing-iconPassed,#3da66b); } .active-task-title { margin:9px 0 2px; font-size:16px; font-weight:650; } .active-description { color:var(--dd-muted); font-size:13px; } .timer { font-size:clamp(30px,5vw,42px); font-weight:700; letter-spacing:-1.5px; font-variant-numeric:tabular-nums; margin:12px 0 14px; line-height:1.1; } .buttons { display:flex; gap:8px; flex-wrap:wrap; }
 .summary-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0 0 18px; } .metric-card { padding:16px 18px; min-width:0; } .metric-label { color:var(--dd-muted); font-size:12px; font-weight:600; } .metric-value { display:block; margin-top:7px; font-size:clamp(20px,3vw,26px); font-weight:700; letter-spacing:-.5px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; } .metric-icon { float:right; color:var(--dd-muted); font-size:17px; }
@@ -471,6 +488,12 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
     <div class="surface metric-card"><span class="metric-icon" aria-hidden="true">◷</span><div class="metric-label">Total tracked time</div><strong class="metric-value" id="summaryTime">00:00:00</strong></div>
     <div class="surface metric-card"><span class="metric-icon" aria-hidden="true">▤</span><div class="metric-label">Work entries</div><strong class="metric-value" id="summaryEntries">0</strong></div>
     <div class="surface metric-card"><span class="metric-icon" aria-hidden="true">◇</span><div class="metric-label">Projects worked on</div><strong class="metric-value" id="summaryProjects">0</strong></div>
+  </section>
+  <section class="surface section-card goal-panel" aria-label="Time tracking goal">
+    <div class="section-heading"><div><h2>Time goal</h2><p class="muted" id="goalPeriodLabel">Set a target for this reporting period.</p></div><span class="goal-percent" id="goalPercent">No goal</span></div>
+    <div class="goal-controls"><label for="goalHours">Target hours</label><input id="goalHours" type="number" min="0" max="744" step="0.25" inputmode="decimal" aria-label="Target hours"><button id="saveGoalBtn">Save goal</button></div>
+    <div class="goal-track" role="progressbar" aria-label="Tracked time against goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="goalProgress"><div class="goal-fill" id="goalProgressFill"></div></div>
+    <p class="muted" id="goalProgressLabel">Choose a daily, weekly, or monthly period to set a goal.</p>
   </section>
   <div class="content-grid">
     <section class="surface section-card" aria-label="Work entries">
@@ -511,6 +534,7 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
 	document.getElementById('exportExcelBtn').addEventListener('click', () => send('exportExcel'));
 	document.getElementById('projectFilter').addEventListener('change', (event) => send('filterProject', { project: event.target.value }));
 	document.getElementById('categoryFilter').addEventListener('change', (event) => send('filterCategory', { category: event.target.value }));
+	document.getElementById('saveGoalBtn').addEventListener('click', () => send('saveGoal', { hours: Number(document.getElementById('goalHours').value) }));
 
 	function renderActive(active, isToday) {
 		const card = document.getElementById('activeCard');
@@ -601,6 +625,26 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
 		}).join('');
 	}
 
+	function renderGoal(state) {
+		const labels = { day: 'Daily goal', week: 'Weekly goal', month: 'Monthly goal', custom: 'Custom range' };
+		const limits = { day: 24, week: 168, month: 744, custom: 0 };
+		document.getElementById('goalPeriodLabel').textContent = labels[state.period] + ' · ' + state.dateLabel;
+		const input = document.getElementById('goalHours');
+		input.max = String(limits[state.period]);
+		input.disabled = !state.goalSupported;
+		input.value = state.goalTargetSeconds ? String(Number((state.goalTargetSeconds / 3600).toFixed(2))) : '';
+		document.getElementById('saveGoalBtn').disabled = !state.goalSupported;
+		const percent = state.goalTargetSeconds > 0 ? state.goalProgressPercent : 0;
+		document.getElementById('goalPercent').textContent = state.goalTargetSeconds > 0 ? percent + '%' : 'No goal';
+		const track = document.getElementById('goalProgress');
+		track.setAttribute('aria-valuenow', String(percent));
+		track.classList.toggle('complete', state.goalTargetSeconds > 0 && state.goalTrackedSeconds >= state.goalTargetSeconds);
+		document.getElementById('goalProgressFill').style.width = percent + '%';
+		document.getElementById('goalProgressLabel').textContent = state.goalSupported
+			? (state.goalTargetSeconds > 0 ? formatSeconds(state.goalTrackedSeconds) + ' of ' + formatSeconds(state.goalTargetSeconds) + ' tracked' : 'Set a target in hours to track your progress.')
+			: 'Goal tracking is available for daily, weekly, and monthly reports.';
+	}
+
 	function renderTotals(totals, grandTotalLabel) {
 		document.getElementById('totalsBody').innerHTML = totals.map((t) =>
 			'<tr><td>' + escapeHtml(t.projectName) + '</td><td>' + t.totalLabel + '</td></tr>'
@@ -621,6 +665,7 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
 			document.getElementById('summaryEntries').textContent = String(state.entryCount);
 			document.getElementById('summaryProjects').textContent = String(state.projectCount);
 			renderAnalytics(state.analytics);
+			renderGoal(state);
 			document.getElementById('todayBtn').disabled = state.isToday;
 			document.getElementById('nextPeriodBtn').disabled = state.isToday || state.period === 'custom';
 			document.getElementById('prevDayBtn').disabled = state.period === 'custom';
@@ -673,8 +718,17 @@ export function showDashboard(context: vscode.ExtensionContext): void {
 		}
 	});
 
-	panel.webview.onDidReceiveMessage(async (message: { type: string; id?: number; period?: string; startDate?: string; endDate?: string; project?: string; category?: string }) => {
+	panel.webview.onDidReceiveMessage(async (message: { type: string; id?: number; period?: string; startDate?: string; endDate?: string; project?: string; category?: string; hours?: number }) => {
 		switch (message.type) {
+			case 'saveGoal':
+				if (viewedPeriod === 'custom') { break; }
+				if (typeof message.hours !== 'number' || !Number.isFinite(message.hours) || message.hours < 0 || message.hours > (viewedPeriod === 'day' ? 24 : viewedPeriod === 'week' ? 168 : 744)) {
+					vscode.window.showWarningMessage('Enter a valid goal within the selected period limit.');
+					break;
+				}
+				db.setTrackingGoal(viewedPeriod, Math.round(message.hours * 3600));
+				vscode.window.showInformationMessage('Time goal saved.');
+				break;
 			case 'filterProject':
 				selectedProject = typeof message.project === 'string' ? message.project : '';
 				break;
