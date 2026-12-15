@@ -320,6 +320,9 @@ suite('time tracking', () => {
 					goalTrackedSeconds: 1800,
 					goalProgressPercent: 0,
 					goalSupported: true,
+					focusStats: { sessionCount: 0, completedCount: 0, focusedSeconds: 0, averageSessionSeconds: 0 },
+					focusStatsEnabled: true,
+					focusWeeklyGoalMinutes: 600,
 					analytics: {
 						averageSessionSeconds: 1800,
 						longestSessionSeconds: 1800,
