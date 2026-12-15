@@ -170,9 +170,11 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 	})), dailyTrackedTime);
 	const goalSupported = viewedPeriod !== 'custom';
 	const goalTargetSeconds = viewedPeriod === 'custom' ? 0 : db.listTrackingGoals()[viewedPeriod];
-	const goalTrackedSeconds = goalSupported
+	const finishedGoalSeconds = goalSupported
 		? db.listDailyTrackedTimeBetween(startIso, endIso).reduce((sum, item) => sum + item.durationSeconds, 0)
 		: 0;
+	const activeGoalSeconds = activeSession ? Math.floor(session.computeElapsedMs(activeSession) / 1000) : 0;
+	const goalTrackedSeconds = finishedGoalSeconds + activeGoalSeconds;
 	const goalProgressPercent = goalTargetSeconds > 0
 		? Math.min(100, Math.round((goalTrackedSeconds / goalTargetSeconds) * 100))
 		: 0;
