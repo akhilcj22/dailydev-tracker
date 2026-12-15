@@ -6,6 +6,8 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+- Added smart break reminders based on continuous active task-tracking time, with pause, snooze, and configurable intervals. Reminders wait while VS Code is unfocused or a task is paused.
+
 - Added Focus Mode with configurable countdowns, pause/resume/end controls, status-bar visibility, completion notifications, and restart recovery.
 
 - Added rule-based smart productivity insights for period comparisons, work consistency, time goals, and project focus. Insights are generated locally from existing tracking data; no external AI service is used.
