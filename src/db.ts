@@ -203,6 +203,11 @@ const SCHEMA = `
 		id INTEGER PRIMARY KEY CHECK (id = 1),
 		payload TEXT
 	);
+	CREATE TABLE IF NOT EXISTS tracking_goals (
+		period TEXT PRIMARY KEY CHECK (period IN ('day', 'week', 'month')),
+		target_seconds INTEGER NOT NULL CHECK (target_seconds >= 0),
+		updated_at TEXT NOT NULL
+	);
 `;
 
 export class DatabaseDecryptionError extends Error {
@@ -346,6 +351,36 @@ function persist(): void {
 		try { fs.unlinkSync(tempPath); } catch { /* The temp file may not have been created. */ }
 		throw error;
 	}
+}
+
+export type TrackingGoalPeriod = 'day' | 'week' | 'month';
+
+/** Read goal targets from the encrypted local database. */
+export function listTrackingGoals(): Record<TrackingGoalPeriod, number> {
+	const goals: Record<TrackingGoalPeriod, number> = { day: 0, week: 0, month: 0 };
+	const result = db.exec('SELECT period, target_seconds FROM tracking_goals');
+	for (const row of result[0]?.values ?? []) {
+		const period = String(row[0]) as TrackingGoalPeriod;
+		if (period === 'day' || period === 'week' || period === 'month') {
+			goals[period] = Math.max(0, Number(row[1]) || 0);
+		}
+	}
+	return goals;
+}
+
+/** Save a daily, weekly, or monthly target in the same encrypted database as work logs. */
+export function setTrackingGoal(period: TrackingGoalPeriod, targetSeconds: number): void {
+	if (period !== 'day' && period !== 'week' && period !== 'month') {
+		throw new Error('Unsupported tracking goal period.');
+	}
+	if (!Number.isSafeInteger(targetSeconds) || targetSeconds < 0) {
+		throw new Error('Tracking goal must be a non-negative whole number of seconds.');
+	}
+	db.run(
+		'INSERT INTO tracking_goals (period, target_seconds, updated_at) VALUES (?, ?, ?) ON CONFLICT(period) DO UPDATE SET target_seconds = excluded.target_seconds, updated_at = excluded.updated_at',
+		[period, targetSeconds, new Date().toISOString()]
+	);
+	persist();
 }
 
 export function addProject(name: string, category = 'Other', tags: string[] = [], description = '', repositoryPath = ''): Project {
