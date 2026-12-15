@@ -172,14 +172,22 @@ suite('smart productivity insights', () => {
 
 
 suite('smart insight active-session edge cases', () => {
+	const emptyConsistency = {
+		activeDays: 0,
+		periodDays: 1,
+		consistencyPercent: 0,
+		averageActiveDaySeconds: 0,
+		longestStreakDays: 0
+	};
+
 	test('does not claim zero active days while an active session contributes to the period total', () => {
-	const insights = generateSmartProductivityInsights({
-		comparison: calculatePeriodComparison(1200, 0, 'vs previous day'),
-		consistency: { ...consistency, activeDays: 0, longestStreakDays: 0 },
-		goalTargetSeconds: 0,
-		goalTrackedSeconds: 1200,
-		topProject: '—'
-	});
+		const insights = generateSmartProductivityInsights({
+			comparison: calculatePeriodComparison(1200, 0, 'vs previous day'),
+			consistency: emptyConsistency,
+			goalTargetSeconds: 0,
+			goalTrackedSeconds: 1200,
+			topProject: '—'
+		});
 		assert.ok(!insights.some((item) => item.title === 'Build a repeatable rhythm'));
 	});
 });
