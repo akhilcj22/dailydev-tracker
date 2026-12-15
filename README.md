@@ -7,10 +7,11 @@ Track daily tasks and project-wise working time directly from VS Code — start/
 - **Start/Pause/Resume/Stop/Switch** a task against a project or "Client Support" (for debugging/troubleshooting work that isn't tied to a specific project).
 - **Project management** — assign built-in or custom categories, add comma-separated tags and descriptions, link a local Git repository, open the linked folder, and archive/restore projects without deleting historical work logs.
 - **Status bar timer** — click it for a quick Pause/Stop/Switch menu while a task is running.
-- **Dashboard** (`DailyDev: Show Dashboard`) — the active task with a live timer, daily/weekly/monthly reporting periods, custom date-range reports, project-wise totals, project filtering, report summary cards, inline editing, backdated/forgotten-entry entry, and calendar navigation.
+- **Dashboard** (`DailyDev: Show Dashboard`) — the active task with a live timer, daily/weekly/monthly reporting periods, custom date-range reports, project-wise totals, project filtering, period comparisons, work-consistency metrics, rule-based smart productivity insights, inline editing, backdated/forgotten-entry entry, and calendar navigation.
 - **Copy Summary / Export CSV / Export Excel** from the dashboard — a project-grouped, timesheet-ready summary, CSV, or Excel-compatible XML workbook for the selected daily, weekly, monthly, or custom-range report.
 - **Daily reminder** at a configurable time and set of working days, with catch-up if VS Code was closed when it was due.
 - **Crash recovery** — an unfinished session survives a VS Code restart and is restored on next launch.
+- Smart productivity insights use transparent rules over locally stored time-tracking data; they do not call an AI service or create a synthetic productivity score.
 - All data is stored locally, encrypted at rest, under VS Code's per-extension storage; nothing is sent over the network. See [Privacy & Security](#privacy--security).
 
 ## Documentation

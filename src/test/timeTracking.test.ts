@@ -307,6 +307,7 @@ suite('time tracking', () => {
 						averageActiveDaySeconds: 1800,
 						longestStreakDays: 1
 					},
+					smartInsights: [],
 					comparison: {
 						currentSeconds: 1800,
 						previousSeconds: 900,
