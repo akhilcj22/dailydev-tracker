@@ -6,6 +6,8 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+- Added rule-based smart productivity insights for period comparisons, work consistency, time goals, and project focus. Insights are generated locally from existing tracking data; no external AI service is used.
+
 ## [0.3.0]
 
 - The "Stopped" notification (from Stop Task or Switch Task) now also shows today's running total tracked time.
