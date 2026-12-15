@@ -83,3 +83,27 @@ export function addIntervalToIstDailyTotals(totals: Map<string, number>, startMs
 		cursor = intervalEnd;
 	}
 }
+
+export interface PeriodComparison {
+	currentSeconds: number;
+	previousSeconds: number;
+	changeSeconds: number;
+	changePercent: number | null;
+	direction: 'up' | 'down' | 'same';
+	label: string;
+}
+
+/** Compare two equal-length reporting periods without presenting a zero baseline as an infinite percentage. */
+export function calculatePeriodComparison(currentSeconds: number, previousSeconds: number, label: string): PeriodComparison {
+	const current = Math.max(0, Math.floor(currentSeconds));
+	const previous = Math.max(0, Math.floor(previousSeconds));
+	const changeSeconds = current - previous;
+	return {
+		currentSeconds: current,
+		previousSeconds: previous,
+		changeSeconds,
+		changePercent: previous > 0 ? Math.round((changeSeconds / previous) * 100) : null,
+		direction: changeSeconds > 0 ? 'up' : changeSeconds < 0 ? 'down' : 'same',
+		label
+	};
+}
