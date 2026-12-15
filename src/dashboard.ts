@@ -432,83 +432,64 @@ function getHtml(): string {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <title>DailyDev Tracker</title>
 <style>
-	body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 16px; }
-	h2, h3 { margin-top: 0; }
-	.section-header { display: flex; justify-content: space-between; align-items: center; }
-	.active-card { border: 1px solid var(--vscode-widget-border, #444); border-radius: 6px; padding: 12px; margin-bottom: 20px; }
-	.active-card.idle { opacity: 0.7; }
-	.timer { font-size: 28px; font-variant-numeric: tabular-nums; margin: 8px 0; }
-	.buttons button { margin-right: 8px; }
-	button { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; padding: 6px 12px; border-radius: 3px; cursor: pointer; }
-	button:hover { background: var(--vscode-button-hoverBackground); }
-	button.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
-	table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-	th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--vscode-widget-border, #333); }
-	tr:hover { background: var(--vscode-list-hoverBackground); }
-	.totals { margin-top: 20px; }
-	.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 16px 0; }
-	.summary-grid .active-card { margin: 0; }
-	.summary-grid strong { display: block; font-size: 1.25em; margin-top: 6px; font-variant-numeric: tabular-nums; }
-	.muted { color: var(--vscode-descriptionForeground); font-size: 0.9em; }
-	.edit-link, .resume-link { cursor: pointer; color: var(--vscode-textLink-foreground); margin-right: 10px; }
-	.resume-link.disabled { cursor: default; opacity: 0.5; color: var(--vscode-descriptionForeground); }
-	.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-	button:disabled { opacity: 0.5; cursor: default; }
+:root { color-scheme:light dark; --dd-radius:12px; --dd-border:var(--vscode-widget-border,var(--vscode-panel-border)); --dd-surface:var(--vscode-sideBar-background,var(--vscode-editor-background)); --dd-card:var(--vscode-editorWidget-background,var(--vscode-editor-background)); --dd-muted:var(--vscode-descriptionForeground); --dd-shadow:0 6px 22px rgba(0,0,0,.08); }
+* { box-sizing:border-box; }
+body { margin:0; padding:28px clamp(16px,3vw,36px) 40px; color:var(--vscode-foreground); background:var(--vscode-editor-background); font-family:var(--vscode-font-family); font-size:var(--vscode-font-size); line-height:1.5; }
+main { width:100%; max-width:1440px; margin:0 auto; }
+h1,h2,h3,p { margin-top:0; } h1 { margin-bottom:4px; font-size:clamp(24px,3vw,30px); line-height:1.2; letter-spacing:-.6px; font-weight:700; } h2 { margin-bottom:14px; font-size:16px; font-weight:650; } h3 { margin-bottom:12px; font-size:14px; font-weight:650; }
+.app-header { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; margin-bottom:24px; } .brand-lockup { display:flex; align-items:center; gap:12px; } .brand-mark { display:grid; place-items:center; width:42px; height:42px; border-radius:13px; background:var(--vscode-button-background); color:var(--vscode-button-foreground); font-size:21px; font-weight:700; box-shadow:var(--dd-shadow); } .subtitle { color:var(--dd-muted); margin:4px 0 0; font-size:13px; } .version-label { color:var(--dd-muted); border:1px solid var(--dd-border); border-radius:999px; padding:4px 10px; font-size:11px; white-space:nowrap; }
+.toolbar-panel,.surface { border:1px solid var(--dd-border); border-radius:var(--dd-radius); background:var(--dd-card); box-shadow:var(--dd-shadow); } .toolbar-panel { padding:14px; margin-bottom:18px; } .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .toolbar + .toolbar { margin-top:12px; padding-top:12px; border-top:1px solid var(--dd-border); } .toolbar-label { color:var(--dd-muted); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; margin-right:3px; } .toolbar-spacer { flex:1; }
+button,select,input { font:inherit; border-radius:8px; min-height:34px; } button { border:1px solid transparent; background:var(--vscode-button-background); color:var(--vscode-button-foreground); padding:7px 12px; cursor:pointer; font-weight:600; transition:background .15s ease,transform .15s ease; } button:hover { background:var(--vscode-button-hoverBackground); } button:active { transform:translateY(1px); } button.secondary { background:var(--vscode-button-secondaryBackground); color:var(--vscode-button-secondaryForeground); border-color:var(--dd-border); } button.secondary:hover { background:var(--vscode-button-secondaryHoverBackground,var(--vscode-list-hoverBackground)); } button:disabled { opacity:.42; cursor:not-allowed; transform:none; } select,input { color:var(--vscode-input-foreground); background:var(--vscode-input-background); border:1px solid var(--vscode-input-border,var(--dd-border)); padding:6px 9px; } select:focus,input:focus,button:focus-visible,.edit-link:focus-visible,.resume-link:focus-visible { outline:2px solid var(--vscode-focusBorder); outline-offset:2px; } #customRange { gap:7px; } #customRange label { color:var(--dd-muted); font-size:12px; }
+.active-card { position:relative; border:1px solid var(--dd-border); border-radius:var(--dd-radius); padding:20px; margin-bottom:18px; background:var(--dd-card); box-shadow:var(--dd-shadow); overflow:hidden; } .active-card:not(.idle) { border-color:var(--vscode-focusBorder); } .active-card:not(.idle)::before { content:""; position:absolute; inset:0 auto 0 0; width:4px; background:var(--vscode-charts-blue,var(--vscode-button-background)); } .active-card.idle { background:var(--dd-surface); } .active-topline { display:flex; align-items:center; justify-content:space-between; gap:12px; } .eyebrow { color:var(--dd-muted); font-size:11px; text-transform:uppercase; letter-spacing:.08em; font-weight:700; } .status-pill { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--dd-border); border-radius:999px; padding:4px 9px; color:var(--dd-muted); font-size:11px; font-weight:650; } .status-dot { width:7px; height:7px; border-radius:50%; background:var(--vscode-testing-iconPassed,#3da66b); } .active-task-title { margin:9px 0 2px; font-size:16px; font-weight:650; } .active-description { color:var(--dd-muted); font-size:13px; } .timer { font-size:clamp(30px,5vw,42px); font-weight:700; letter-spacing:-1.5px; font-variant-numeric:tabular-nums; margin:12px 0 14px; line-height:1.1; } .buttons { display:flex; gap:8px; flex-wrap:wrap; }
+.summary-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0 0 18px; } .metric-card { padding:16px 18px; min-width:0; } .metric-label { color:var(--dd-muted); font-size:12px; font-weight:600; } .metric-value { display:block; margin-top:7px; font-size:clamp(20px,3vw,26px); font-weight:700; letter-spacing:-.5px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; } .metric-icon { float:right; color:var(--dd-muted); font-size:17px; }
+.content-grid { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(260px,1fr); gap:16px; align-items:start; } .section-card { padding:18px; min-width:0; margin-bottom:16px; } .section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; } .section-heading h2 { margin:0; } .muted { color:var(--dd-muted); font-size:12px; } .table-wrap { width:100%; overflow-x:auto; } table { width:100%; border-collapse:collapse; margin-top:4px; min-width:650px; } th,td { text-align:left; padding:11px 10px; border-bottom:1px solid var(--dd-border); vertical-align:middle; } th { color:var(--dd-muted); font-size:10px; text-transform:uppercase; letter-spacing:.07em; font-weight:700; white-space:nowrap; } td { font-size:12px; } tbody tr:hover { background:var(--vscode-list-hoverBackground); } tbody tr:last-child td { border-bottom:0; } td:nth-child(7),#totalsTable td:last-child { font-variant-numeric:tabular-nums; font-weight:650; white-space:nowrap; } .edit-link,.resume-link { cursor:pointer; color:var(--vscode-textLink-foreground); margin-right:10px; font-size:11px; font-weight:650; } .resume-link.disabled { cursor:default; opacity:.45; color:var(--dd-muted); } .empty-state { text-align:center; padding:28px 12px; color:var(--dd-muted); } .insight-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } .insight-card { padding:13px; border:1px solid var(--dd-border); border-radius:10px; background:var(--dd-surface); min-width:0; } .insight-card strong { display:block; margin-top:5px; font-size:16px; overflow-wrap:anywhere; } .trend-row { display:grid; grid-template-columns:minmax(72px,100px) minmax(40px,1fr) auto; gap:9px; align-items:center; margin:11px 0; font-size:11px; } .trend-track { height:9px; background:var(--vscode-editorWidget-border,var(--dd-border)); border-radius:999px; overflow:hidden; } .trend-fill { height:100%; background:var(--vscode-charts-blue,var(--vscode-button-background)); border-radius:999px; min-width:2px; } .trend-value { font-variant-numeric:tabular-nums; font-weight:650; white-space:nowrap; } #totalsTable { min-width:0; } #totalsTable td { padding:9px 8px; } .grand-total { display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--dd-border); padding:14px 8px 0; margin-top:8px; font-weight:700; } .grand-total span:last-child { font-variant-numeric:tabular-nums; font-size:18px; }
+@media(max-width:900px) { .content-grid { grid-template-columns:1fr; } .toolbar-spacer { display:none; } }
+@media(max-width:620px) { body { padding:18px 12px 28px; } .app-header { margin-bottom:16px; } .version-label { display:none; } .toolbar-panel { padding:11px; } .toolbar { align-items:stretch; } .toolbar button,.toolbar select { flex:1 1 auto; } #customRange { display:flex; flex-wrap:wrap; } #customRange[hidden] { display:none; } #customRange input { flex:1 1 120px; } .summary-grid { grid-template-columns:1fr 1fr; gap:9px; } .summary-grid .metric-card:first-child { grid-column:1/-1; } .metric-card { padding:13px; } .active-card { padding:16px; } .section-card { padding:13px; } }
 </style>
 </head>
 <body>
-	<div class="section-header">
-		<h2 id="dateLabel"></h2>
-		<div class="toolbar">
-			<select id="periodSelect" aria-label="Report period" class="secondary"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="custom">Custom range</option></select>
-			<span id="customRange" class="toolbar" hidden><label for="startDate">From</label><input id="startDate" type="date" aria-label="Start date"><label for="endDate">To</label><input id="endDate" type="date" aria-label="End date"><button id="applyRangeBtn" class="secondary">Apply</button></span>
-			<button id="prevDayBtn" class="secondary">◀ Previous</button>
-			<button id="todayBtn" class="secondary">Current</button>
-			<button id="nextPeriodBtn" class="secondary">Next ▶</button>
-			<button id="addEntryBtn">+ Add forgotten entry</button>
-			<button id="copySummaryBtn" class="secondary">Copy Summary</button>
-			<button id="exportCsvBtn" class="secondary">Export CSV</button>
-			<button id="exportExcelBtn" class="secondary">Export Excel</button>
-			<select id="projectFilter" aria-label="Filter by project" class="secondary"><option value="">All projects</option></select>
-			<select id="categoryFilter" aria-label="Filter by category" class="secondary"><option value="">All categories</option></select>
-		</div>
-	</div>
-
-	<div id="activeCard" class="active-card idle">
-		<div class="muted">No active task</div>
-		<div class="buttons"><button id="startBtn">Start Task</button></div>
-	</div>
-
-	<table id="entriesTable">
-		<thead><tr><th>Started</th><th>Project</th><th>Category</th><th>Task</th><th>Start</th><th>End</th><th>Duration</th><th></th></tr></thead>
-		<tbody id="entriesBody"><tr><td colspan="8" class="muted">No entries yet.</td></tr></tbody>
-	</table>
-
-	<div class="summary-grid" aria-label="Report summary">
-		<div class="active-card"><div class="muted">Tracked time</div><strong id="summaryTime">00:00:00</strong></div>
-		<div class="active-card"><div class="muted">Work entries</div><strong id="summaryEntries">0</strong></div>
-		<div class="active-card"><div class="muted">Projects</div><strong id="summaryProjects">0</strong></div>
-	</div>
-
-	<section aria-label="Productivity insights" style="margin-top: 18px;">
-		<h3>Productivity Insights</h3>
-		<div class="summary-grid">
-			<div class="active-card"><div class="muted">Average session</div><strong id="averageSession">00:00:00</strong></div>
-			<div class="active-card"><div class="muted">Longest session</div><strong id="longestSession">00:00:00</strong></div>
-			<div class="active-card"><div class="muted">Top project</div><strong id="topProject">—</strong></div>
-			<div class="active-card"><div class="muted">Most productive day</div><strong id="bestDay">—</strong></div>
-		</div>
-		<div class="totals">
-			<h3>Daily tracked-time trend</h3>
-			<div id="dailyTrend" aria-label="Daily tracked-time trend"></div>
-		</div>
-	</section>
-
-	<div class="totals">
-		<h3>Project Totals</h3>
-		<table id="totalsTable"><tbody id="totalsBody"></tbody></table>
-		<p><strong>Total: <span id="grandTotal">00:00:00</span></strong></p>
-	</div>
+<main>
+  <header class="app-header">
+    <div class="brand-lockup"><div class="brand-mark" aria-hidden="true">D</div><div><h1>DailyDev Tracker</h1><p class="subtitle">Your workday, clearly tracked.</p></div></div>
+    <span class="version-label">PERSONAL DEVELOPER WORKSPACE</span>
+  </header>
+  <section class="toolbar-panel" aria-label="Dashboard controls">
+    <div class="toolbar"><span class="toolbar-label">Report period</span>
+      <select id="periodSelect" aria-label="Report period"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="custom">Custom range</option></select>
+      <span id="customRange" class="toolbar" hidden><label for="startDate">From</label><input id="startDate" type="date" aria-label="Start date"><label for="endDate">To</label><input id="endDate" type="date" aria-label="End date"><button id="applyRangeBtn" class="secondary">Apply range</button></span>
+      <span class="toolbar-spacer"></span><button id="prevDayBtn" class="secondary">← Previous</button><button id="todayBtn" class="secondary">Today</button><button id="nextPeriodBtn" class="secondary">Next →</button>
+    </div>
+    <div class="toolbar"><span class="toolbar-label">Filter</span>
+      <select id="projectFilter" aria-label="Filter by project"><option value="">All projects</option></select><select id="categoryFilter" aria-label="Filter by category"><option value="">All categories</option></select>
+      <span class="toolbar-spacer"></span><button id="addEntryBtn">＋ Add entry</button><button id="copySummaryBtn" class="secondary">Copy summary</button><button id="exportCsvBtn" class="secondary">Export CSV</button><button id="exportExcelBtn" class="secondary">Export Excel</button>
+    </div>
+  </section>
+  <section id="activeCard" class="active-card idle" aria-live="polite">
+    <div class="active-topline"><span class="eyebrow">Current session</span><span class="status-pill">● Not tracking</span></div><div class="active-task-title">Ready when you are</div><div class="active-description">Start a task to begin tracking your work.</div><div class="buttons"><button id="startBtn">Start a task</button></div>
+  </section>
+  <section class="summary-grid" aria-label="Report summary">
+    <div class="surface metric-card"><span class="metric-icon" aria-hidden="true">◷</span><div class="metric-label">Total tracked time</div><strong class="metric-value" id="summaryTime">00:00:00</strong></div>
+    <div class="surface metric-card"><span class="metric-icon" aria-hidden="true">▤</span><div class="metric-label">Work entries</div><strong class="metric-value" id="summaryEntries">0</strong></div>
+    <div class="surface metric-card"><span class="metric-icon" aria-hidden="true">◇</span><div class="metric-label">Projects worked on</div><strong class="metric-value" id="summaryProjects">0</strong></div>
+  </section>
+  <div class="content-grid">
+    <section class="surface section-card" aria-label="Work entries">
+      <div class="section-heading"><h2>Work entries</h2><span id="dateLabel" class="muted"></span></div>
+      <div class="table-wrap"><table id="entriesTable"><thead><tr><th>Started</th><th>Project</th><th>Category</th><th>Task</th><th>Start</th><th>End</th><th>Duration</th><th>Actions</th></tr></thead><tbody id="entriesBody"><tr><td colspan="8" class="empty-state">No entries yet.</td></tr></tbody></table></div>
+    </section>
+    <div>
+      <section class="surface section-card" aria-label="Productivity insights">
+        <div class="section-heading"><h2>Productivity insights</h2></div>
+        <div class="insight-grid">
+          <div class="insight-card"><div class="muted">Average session</div><strong id="averageSession">00:00:00</strong></div><div class="insight-card"><div class="muted">Longest session</div><strong id="longestSession">00:00:00</strong></div>
+          <div class="insight-card"><div class="muted">Top project</div><strong id="topProject">—</strong></div><div class="insight-card"><div class="muted">Most productive day</div><strong id="bestDay">—</strong></div>
+        </div>
+        <div style="margin-top:20px;"><h3>Daily tracked-time trend</h3><div id="dailyTrend" aria-label="Daily tracked-time trend"><p class="muted">No recorded work for this period.</p></div></div>
+      </section>
+      <section class="surface section-card totals" aria-label="Project totals"><div class="section-heading"><h2>Project totals</h2></div><table id="totalsTable"><tbody id="totalsBody"></tbody></table><div class="grand-total"><span>Total tracked</span><span id="grandTotal">00:00:00</span></div></section>
+    </div>
+  </div>
+</main>
 
 <script nonce="${nonce}">
 	const vscode = acquireVsCodeApi();
@@ -536,15 +517,16 @@ function getHtml(): string {
 		if (!active) {
 			card.classList.add('idle');
 			card.innerHTML = isToday
-				? '<div class="muted">No active task</div><div class="buttons"><button id="startBtn">Start Task</button></div>'
-				: '<div class="muted">Viewing a past day</div>';
+				? '<div class="active-topline"><span class="eyebrow">Current session</span><span class="status-pill">● Not tracking</span></div><div class="active-task-title">Ready when you are</div><div class="active-description">Start a task to begin tracking your work.</div><div class="buttons"><button id="startBtn">Start a task</button></div>'
+				: '<div class="active-topline"><span class="eyebrow">Current session</span><span class="status-pill">Viewing history</span></div><div class="active-task-title">Past reporting period</div><div class="active-description">Session controls are available for the current day only.</div>';
 			const startBtn = document.getElementById('startBtn');
 			if (startBtn) { startBtn.addEventListener('click', () => send('start')); }
 			return;
 		}
 		card.classList.remove('idle');
 		card.innerHTML =
-			'<div>' + escapeHtml(active.label) + ' — ' + escapeHtml(active.description) + (active.paused ? ' <span class="muted">(paused)</span>' : '') + '</div>' +
+			'<div class="active-topline"><span class="eyebrow">Current session</span><span class="status-pill"><span class="status-dot"></span>' + (active.paused ? 'Paused' : 'Tracking now') + '</span></div>' +
+			'<div class="active-task-title">' + escapeHtml(active.label) + '</div><div class="active-description">' + escapeHtml(active.description) + '</div>' +
 			'<div class="timer">' + active.elapsedLabel + '</div>' +
 			'<div class="buttons">' +
 				(active.paused ? '<button id="resumeBtn">Resume</button>' : '<button id="pauseBtn">Pause</button>') +
@@ -562,7 +544,7 @@ function getHtml(): string {
 	function renderEntries(entries, isToday, hasActive) {
 		const body = document.getElementById('entriesBody');
 		if (!entries.length) {
-			body.innerHTML = '<tr><td colspan="8" class="muted">No entries for this period.</td></tr>';
+			body.innerHTML = '<tr><td colspan="8" class="empty-state">No entries for this period. Try another date range or clear the filters.</td></tr>';
 			return;
 		}
 		body.innerHTML = entries.map((e) =>
@@ -612,10 +594,10 @@ function getHtml(): string {
 		const maxSeconds = Math.max(...analytics.dailyTotals.map((item) => item.durationSeconds), 1);
 		trend.innerHTML = analytics.dailyTotals.map((item) => {
 			const width = Math.max(2, Math.round((item.durationSeconds / maxSeconds) * 100));
-			return '<div style="display:grid;grid-template-columns:minmax(100px, 180px) 1fr auto;gap:10px;align-items:center;margin:8px 0;">' +
+			return '<div class="trend-row">' +
 				'<span>' + escapeHtml(item.date) + '</span>' +
-				'<div style="height:10px;background:var(--vscode-editorWidget-border);border-radius:6px;overflow:hidden;"><div style="height:100%;width:' + width + '%;background:var(--vscode-charts-blue);border-radius:6px;"></div></div>' +
-				'<strong>' + formatSeconds(item.durationSeconds) + '</strong></div>';
+				'<div class="trend-track"><div class="trend-fill" style="width:' + width + '%;"></div></div>' +
+				'<strong class="trend-value">' + formatSeconds(item.durationSeconds) + '</strong></div>';
 		}).join('');
 	}
 
