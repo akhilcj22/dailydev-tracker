@@ -6,6 +6,9 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+- Added a weekly productivity report with active days, average daily tracked time, peak day, and weekly total.
+- Added configurable local Focus Mode statistics with session completion, focused time, average duration, and a weekly target.
+
 - Added smart break reminders based on continuous active task-tracking time, with pause, snooze, and configurable intervals. Reminders wait while VS Code is unfocused or a task is paused.
 
 - Added Focus Mode with configurable countdowns, pause/resume/end controls, status-bar visibility, completion notifications, and restart recovery.
