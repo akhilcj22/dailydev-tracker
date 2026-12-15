@@ -120,6 +120,10 @@ async function beginFocusSession(context: vscode.ExtensionContext, minutes: numb
 }
 
 async function chooseDuration(context: vscode.ExtensionContext): Promise<void> {
+	if (getState(context)) {
+		vscode.window.showWarningMessage('A focus session is already active. Pause or end it before starting another.');
+		return;
+	}
 	const configured = vscode.workspace.getConfiguration('dailydevTracker').get<number>('focusDurationMinutes', 25);
 	const defaultMinutes = Number.isInteger(configured) && configured >= MIN_DURATION_MINUTES && configured <= MAX_DURATION_MINUTES
 		? configured
