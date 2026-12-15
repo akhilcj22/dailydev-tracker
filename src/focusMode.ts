@@ -4,6 +4,44 @@ const FOCUS_STATE_KEY = 'dailydev-tracker.focusSession';
 const MIN_DURATION_MINUTES = 5;
 const MAX_DURATION_MINUTES = 180;
 
+export interface FocusSessionRecord {
+	startedAt: string;
+	durationMs: number;
+	focusedMs: number;
+	completed: boolean;
+}
+
+export interface FocusSessionStatistics {
+	sessionCount: number;
+	completedCount: number;
+	focusedSeconds: number;
+	averageSessionSeconds: number;
+}
+
+const FOCUS_HISTORY_KEY = 'dailydev-tracker.focusHistory';
+const MAX_FOCUS_HISTORY = 500;
+
+export function calculateFocusSessionStatistics(records: FocusSessionRecord[]): FocusSessionStatistics {
+	const valid = records.filter((record) => Number.isFinite(Date.parse(record.startedAt)) && Number.isFinite(record.focusedMs) && record.focusedMs > 0);
+	const focusedMs = valid.reduce((sum, record) => sum + Math.max(0, record.focusedMs), 0);
+	return {
+		sessionCount: valid.length,
+		completedCount: valid.filter((record) => record.completed).length,
+		focusedSeconds: Math.floor(focusedMs / 1000),
+		averageSessionSeconds: valid.length ? Math.floor(focusedMs / 1000 / valid.length) : 0
+	};
+}
+
+export function getFocusSessionStatistics(context: vscode.ExtensionContext, startIso: string, endIso: string): FocusSessionStatistics {
+	const history = context.globalState.get<FocusSessionRecord[]>(FOCUS_HISTORY_KEY, []);
+	const start = Date.parse(startIso);
+	const end = Date.parse(endIso);
+	return calculateFocusSessionStatistics(history.filter((record) => {
+		const started = Date.parse(record.startedAt);
+		return Number.isFinite(started) && started >= start && started < end;
+	}));
+}
+
 export interface FocusSessionState {
 	startedAt: string;
 	durationMs: number;
@@ -50,6 +88,15 @@ function getState(context: vscode.ExtensionContext): FocusSessionState | undefin
 	return { ...state, pausedRemainingMs: null };
 }
 
+async function recordFocusSession(context: vscode.ExtensionContext, state: FocusSessionState, completed: boolean): Promise<void> {
+	const remaining = completed ? 0 : calculateRemainingMs(state);
+	const focusedMs = Math.max(0, state.durationMs - remaining);
+	if (focusedMs <= 0) { return; }
+	const history = context.globalState.get<FocusSessionRecord[]>(FOCUS_HISTORY_KEY, []);
+	history.push({ startedAt: state.startedAt, durationMs: state.durationMs, focusedMs, completed });
+	await context.globalState.update(FOCUS_HISTORY_KEY, history.slice(-MAX_FOCUS_HISTORY));
+}
+
 async function saveState(context: vscode.ExtensionContext, state: FocusSessionState | undefined): Promise<void> {
 	await context.globalState.update(FOCUS_STATE_KEY, state);
 }
@@ -71,6 +118,8 @@ function stopTicking(): void {
 
 async function completeFocusSession(context: vscode.ExtensionContext): Promise<void> {
 	stopTicking();
+	const state = getState(context);
+	if (state) { await recordFocusSession(context, state, true); }
 	await saveState(context, undefined);
 	statusBarItem?.hide();
 	if (!completionNotified) {
@@ -201,6 +250,8 @@ async function endFocusSession(context: vscode.ExtensionContext): Promise<void> 
 		return;
 	}
 	stopTicking();
+	const state = getState(context);
+	if (state) { await recordFocusSession(context, state, false); }
 	await saveState(context, undefined);
 	statusBarItem?.hide();
 	vscode.window.showInformationMessage('Focus session ended.');
@@ -229,6 +280,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	completionNotified = false;
 	const state = getState(context);
 	if (state && state.pausedRemainingMs === null && calculateRemainingMs(state) <= 0) {
+		await recordFocusSession(context, state, true);
 		await saveState(context, undefined);
 		vscode.window.showInformationMessage('Your focus session finished while VS Code was closed.');
 	} else if (state) {
