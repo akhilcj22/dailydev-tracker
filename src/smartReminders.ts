@@ -64,7 +64,9 @@ async function evaluate(context: vscode.ExtensionContext): Promise<void> {
 	}
 	const active = session.getSession(context);
 	if (!active) {
-		await context.globalState.update(REMINDER_STATE_KEY, undefined);
+		if (context.globalState.get<ReminderSchedule>(REMINDER_STATE_KEY)) {
+			await context.globalState.update(REMINDER_STATE_KEY, undefined);
+		}
 		return;
 	}
 	if (active.pausedAt || !vscode.window.state.focused) {
@@ -102,10 +104,12 @@ async function evaluate(context: vscode.ExtensionContext): Promise<void> {
 			await vscode.commands.executeCommand('dailydev-tracker.pauseTask');
 		} else if (choice) {
 			const current = context.globalState.get<ReminderSchedule>(REMINDER_STATE_KEY);
-			if (current?.sessionStartTime === active.startTime) {
+			const latestSession = session.getSession(context);
+			if (current?.sessionStartTime === active.startTime && latestSession?.startTime === active.startTime && !latestSession.pausedAt) {
+				const latestActiveDurationMs = calculateActiveSessionMs(latestSession.startTime, latestSession.accumulatedPauseMs);
 				await context.globalState.update(REMINDER_STATE_KEY, {
 					...current,
-					nextReminderAfterMs: activeDurationMs + config.snoozeMinutes * 60_000
+					nextReminderAfterMs: latestActiveDurationMs + config.snoozeMinutes * 60_000
 				});
 			}
 		}
