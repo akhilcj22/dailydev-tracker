@@ -147,3 +147,99 @@ export function calculateProductivityConsistency(
 		longestStreakDays
 	};
 }
+
+
+export interface SmartProductivityInsight {
+	title: string;
+	description: string;
+	kind: 'positive' | 'neutral' | 'suggestion';
+}
+
+export interface SmartProductivityInsightContext {
+	comparison: PeriodComparison;
+	consistency: ProductivityConsistencyInsights;
+	goalTargetSeconds: number;
+	goalTrackedSeconds: number;
+	topProject: string;
+}
+
+/**
+ * Generate transparent, rule-based observations from the user's existing local tracking data.
+ * These are descriptive prompts, not a productivity score or an assessment of the user's performance.
+ */
+export function generateSmartProductivityInsights(
+	context: SmartProductivityInsightContext
+): SmartProductivityInsight[] {
+	const { comparison, consistency, goalTargetSeconds, goalTrackedSeconds, topProject } = context;
+	if (comparison.currentSeconds <= 0) {
+		return [{
+			title: 'Start with one task',
+			description: 'Track a task to build your work pattern. Insights will appear as you record sessions.',
+			kind: 'neutral'
+		}];
+	}
+
+	const insights: SmartProductivityInsight[] = [];
+	if (comparison.previousSeconds > 0 && comparison.changePercent !== null) {
+		if (comparison.changePercent > 0) {
+			insights.push({
+				title: 'Tracked time increased',
+				description: `You recorded ${comparison.changePercent}% more time than in the previous period.`,
+				kind: 'positive'
+			});
+		} else if (comparison.changePercent < 0) {
+			insights.push({
+				title: 'Tracked time decreased',
+				description: `You recorded ${Math.abs(comparison.changePercent)}% less time than in the previous period. Review whether your priorities or schedule changed.`,
+				kind: 'suggestion'
+			});
+		} else {
+			insights.push({
+				title: 'Steady tracking',
+				description: 'Your tracked time is unchanged from the previous period.',
+				kind: 'neutral'
+			});
+		}
+	} else {
+		insights.push({
+			title: 'Your baseline is taking shape',
+			description: 'Keep tracking tasks to make period-over-period comparisons more useful.',
+			kind: 'neutral'
+		});
+	}
+
+	if (consistency.longestStreakDays >= 3) {
+		insights.push({
+			title: 'Consistent work streak',
+			description: `You recorded work on ${consistency.longestStreakDays} consecutive days in this period.`,
+			kind: 'positive'
+		});
+	} else if (consistency.activeDays < consistency.periodDays) {
+		insights.push({
+			title: 'Build a repeatable rhythm',
+			description: `You recorded work on ${consistency.activeDays} of ${consistency.periodDays} days. Consider choosing a realistic schedule that fits your routine.`,
+			kind: 'suggestion'
+		});
+	}
+
+	if (goalTargetSeconds > 0) {
+		const goalPercent = Math.min(100, Math.round((Math.max(0, goalTrackedSeconds) / goalTargetSeconds) * 100));
+		insights.push(goalPercent >= 100 ? {
+			title: 'Time goal achieved',
+			description: `You reached ${goalPercent}% of your target for this period.`,
+			kind: 'positive'
+		} : {
+			title: 'Time goal in progress',
+			description: `You have completed ${goalPercent}% of your target for this period. Keep your target realistic and review progress at your own pace.`,
+			kind: 'neutral'
+		});
+	} else if (topProject && topProject !== '—' && insights.length < 3) {
+		insights.push({
+			title: 'Your main project',
+			description: `Most of your recorded session time went to ${topProject} in this period.`,
+			kind: 'neutral'
+		});
+	}
+
+	return insights.slice(0, 3);
+}
