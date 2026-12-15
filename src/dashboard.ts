@@ -7,6 +7,7 @@ import { pickTaskTarget, promptForTaskDescription } from './taskPicker';
 import { promptForDurationMinutes, promptForDescriptionEdit } from './prompts';
 import { formatDuration } from './time';
 import { calculatePeriodComparison, calculateProductivityAnalytics, calculateProductivityConsistency, generateSmartProductivityInsights } from './analytics';
+import { getFocusSessionStatistics } from './focusMode';
 import { formatIstDateLong, formatIstTime12h, fromIstComponents, toIstCalendar } from './istTime';
 
 let panel: vscode.WebviewPanel | undefined;
@@ -78,6 +79,9 @@ export interface DashboardState {
 	goalTrackedSeconds: number;
 	goalProgressPercent: number;
 	goalSupported: boolean;
+	focusStats: ReturnType<typeof getFocusSessionStatistics>;
+	focusStatsEnabled: boolean;
+	focusWeeklyGoalMinutes: number;
 }
 
 function parseDateInput(value: string): Date | undefined {
@@ -201,6 +205,10 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 	const goalProgressPercent = goalTargetSeconds > 0
 		? Math.min(100, Math.round((goalTrackedSeconds / goalTargetSeconds) * 100))
 		: 0;
+	const focusStats = getFocusSessionStatistics(context, startIso, endIso);
+	const config = vscode.workspace.getConfiguration('dailydevTracker');
+	const focusStatsEnabled = config.get<boolean>('focusStatsEnabled', true);
+	const focusWeeklyGoalMinutes = config.get<number>('focusWeeklyGoalMinutes', 600);
 	const smartInsights = generateSmartProductivityInsights({
 		comparison,
 		consistency: productivityConsistency,
@@ -232,7 +240,10 @@ function buildState(context: vscode.ExtensionContext): DashboardState {
 		goalTargetSeconds,
 		goalTrackedSeconds,
 		goalProgressPercent,
-		goalSupported
+		goalSupported,
+		focusStats,
+		focusStatsEnabled,
+		focusWeeklyGoalMinutes
 	};
 }
 
@@ -542,6 +553,25 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
           <div class="insight-card"><div class="muted">Average session</div><strong id="averageSession">00:00:00</strong></div><div class="insight-card"><div class="muted">Longest session</div><strong id="longestSession">00:00:00</strong></div>
           <div class="insight-card"><div class="muted">Top project</div><strong id="topProject">—</strong></div><div class="insight-card"><div class="muted">Most productive day</div><strong id="bestDay">—</strong></div>
         </div>
+        <section id="weeklyReport" class="comparison-card" aria-label="Weekly productivity report" hidden>
+          <h3>Weekly productivity report</h3>
+          <div class="insight-grid">
+            <div class="insight-card"><div class="muted">Active days</div><strong id="weeklyActiveDays">0 / 7</strong></div>
+            <div class="insight-card"><div class="muted">Average per day</div><strong id="weeklyAverage">00:00:00</strong></div>
+            <div class="insight-card"><div class="muted">Peak day</div><strong id="weeklyPeakDay">—</strong></div>
+            <div class="insight-card"><div class="muted">Weekly total</div><strong id="weeklyTotal">00:00:00</strong></div>
+          </div>
+        </section>
+        <section id="focusStatsPanel" class="comparison-card" aria-label="Focus session statistics" hidden>
+          <h3>Focus session statistics</h3>
+          <div class="insight-grid">
+            <div class="insight-card"><div class="muted">Sessions</div><strong id="focusSessionCount">0</strong></div>
+            <div class="insight-card"><div class="muted">Completed</div><strong id="focusCompletedCount">0</strong></div>
+            <div class="insight-card"><div class="muted">Focused time</div><strong id="focusTotalTime">00:00:00</strong></div>
+            <div class="insight-card"><div class="muted">Average session</div><strong id="focusAverageTime">00:00:00</strong></div>
+          </div>
+          <p class="muted" id="focusGoalLabel"></p>
+        </section>
         <div class="insight-grid consistency-grid" aria-label="Work consistency">
           <div class="insight-card"><div class="muted">Active days</div><strong id="activeDays">0 / 0</strong></div>
           <div class="insight-card"><div class="muted">Consistency</div><strong id="consistencyPercent">0%</strong></div>
@@ -697,6 +727,30 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
 		}).join('');
 	}
 
+	function renderWeeklyAndFocusReports(state) {
+		const weekly = document.getElementById('weeklyReport');
+		weekly.hidden = state.period !== 'week';
+		if (state.period === 'week') {
+			const daily = state.analytics.dailyTotals;
+			const total = daily.reduce((sum, item) => sum + item.durationSeconds, 0);
+			document.getElementById('weeklyActiveDays').textContent = state.productivityConsistency.activeDays + ' / 7';
+			document.getElementById('weeklyAverage').textContent = formatSeconds(Math.floor(total / 7));
+			document.getElementById('weeklyPeakDay').textContent = state.analytics.mostProductiveDay;
+			document.getElementById('weeklyTotal').textContent = state.grandTotalLabel;
+		}
+		const focusPanel = document.getElementById('focusStatsPanel');
+		focusPanel.hidden = !state.focusStatsEnabled;
+		if (!state.focusStatsEnabled) { return; }
+		document.getElementById('focusSessionCount').textContent = String(state.focusStats.sessionCount);
+		document.getElementById('focusCompletedCount').textContent = String(state.focusStats.completedCount);
+		document.getElementById('focusTotalTime').textContent = formatSeconds(state.focusStats.focusedSeconds);
+		document.getElementById('focusAverageTime').textContent = formatSeconds(state.focusStats.averageSessionSeconds);
+		const targetSeconds = Math.max(0, state.focusWeeklyGoalMinutes) * 60;
+		document.getElementById('focusGoalLabel').textContent = targetSeconds > 0
+			? 'Weekly focus target: ' + state.focusWeeklyGoalMinutes + ' min · ' + Math.min(100, Math.round(state.focusStats.focusedSeconds / targetSeconds * 100)) + '% of target.'
+			: 'Set a weekly focus target in VS Code Settings → DailyDev Tracker.';
+	}
+
 	function renderGoal(state) {
 		const labels = { day: 'Daily goal', week: 'Weekly goal', month: 'Monthly goal', custom: 'Custom range' };
 		const limits = { day: 24, week: 168, month: 744, custom: 0 };
@@ -737,6 +791,7 @@ button,select,input { font:inherit; border-radius:8px; min-height:34px; } button
 			document.getElementById('summaryEntries').textContent = String(state.entryCount);
 			document.getElementById('summaryProjects').textContent = String(state.projectCount);
 			renderAnalytics(state.analytics, state.comparison, state.productivityConsistency);
+			renderWeeklyAndFocusReports(state);
 			renderSmartInsights(state.smartInsights);
 			renderGoal(state);
 			document.getElementById('todayBtn').disabled = state.isToday;
