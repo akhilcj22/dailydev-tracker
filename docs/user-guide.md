@@ -133,7 +133,19 @@ Focus Mode is a timer and reminder, not a system-wide Do Not Disturb switch. It 
 
 Configure `dailydevTracker.focusDurationMinutes` in Settings to change the default duration (25 minutes; allowed range 5–180 minutes).
 
-## 8. Available commands
+## 8. Smart break reminders
+
+When a task is actively being tracked, DailyDev Tracker can suggest a short break after a configurable period (90 minutes by default). The reminder appears only while VS Code is focused and the task timer is running; it waits during pauses and does not count paused time or earlier completed stints of a resumed work log.
+
+Choose **Pause Task** to pause the work timer before taking a break, or **Remind me in 10 min** to snooze the suggestion. If the reminder is dismissed, it will wait for another full configured interval before appearing again. These reminders are local and do not send task information anywhere.
+
+Settings:
+
+- `dailydevTracker.breakReminderEnabled` — enable or disable the reminders (default: `true`).
+- `dailydevTracker.breakReminderIntervalMinutes` — active tracking minutes between reminders (default: 90; allowed: 15–240).
+- `dailydevTracker.breakReminderSnoozeMinutes` — additional active tracking minutes after snoozing (default: 10; allowed: 5–60).
+
+## 9. Available commands
 
 | Command | Purpose |
 |---|---|
